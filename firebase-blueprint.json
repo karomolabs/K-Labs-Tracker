@@ -1,0 +1,253 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, settings, and reporting currency preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 100 },
+        "occupation": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "memberSince": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["member"] },
+        "reportingCurrency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "language": { "type": "string", "maxLength": 32 },
+        "pinHash": { "type": "string", "maxLength": 128 },
+        "survivalMode": { "type": "boolean" },
+        "biometricEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "goalAlertsEnabled": { "type": "boolean" },
+        "quietModeEnabled": { "type": "boolean" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "reportingCurrency", "createdAt", "updatedAt"]
+    },
+    "Fund": {
+      "title": "Fund",
+      "description": "Independently managed financial fund with allocations and savings lock protection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["business", "transport", "health", "education", "emergency", "custom"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "currency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "balance": { "type": "number" },
+        "targetAmount": { "type": "number" },
+        "lockType": { "type": "string", "enum": ["none", "strict", "protected"] },
+        "maturityDate": { "type": "string", "maxLength": 32 },
+        "archived": { "type": "boolean" },
+        "allocations": { "type": "array", "description": "Up to 12 bounded allocation sub-pockets." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "category", "currency", "balance", "targetAmount", "lockType", "archived", "allocations", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable-audited income, expense, investment, or internal fund transfer entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["income", "expense", "savings", "investment", "transfer"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "baseAmount": { "type": "number" },
+        "baseCurrency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "exchangeRateUsed": { "type": "number" },
+        "rateSource": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 400 },
+        "date": { "type": "string", "maxLength": 32 },
+        "time": { "type": "string", "maxLength": 16 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "mpesa", "bank", "card"] },
+        "fundId": { "type": "string", "maxLength": 128 },
+        "targetFundId": { "type": "string", "maxLength": 128 },
+        "allocationName": { "type": "string", "maxLength": 80 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "recurring": { "type": "boolean" },
+        "recurrenceRule": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "annual"] },
+        "status": { "type": "string", "enum": ["completed", "scheduled"] },
+        "receiptRef": { "type": "string", "maxLength": 180 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "amount", "currency", "baseAmount", "baseCurrency", "exchangeRateUsed", "rateSource", "category", "title", "date", "recurring", "status", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "FinancialGoal": {
+      "title": "FinancialGoal",
+      "description": "Specialised financial goals for travel, personal budget, property building, parents support, adoption future, or charity giving.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "module": { "type": "string", "enum": ["savings", "travel", "budget", "property", "parents", "adoption", "charity"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "locationOrBeneficiary": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "targetAmount": { "type": "number" },
+        "savedAmount": { "type": "number" },
+        "spentAmount": { "type": "number" },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "givingPercent": { "type": "number" },
+        "items": { "type": "array", "description": "Up to 12 bounded line items or construction stages." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "module", "title", "currency", "targetAmount", "savedAmount", "spentAmount", "items", "createdAt", "updatedAt"]
+    },
+    "ExchangeRate": {
+      "title": "ExchangeRate",
+      "description": "Stored exchange rate record with source attribution and timestamp.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromCurrency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "toCurrency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "rate": { "type": "number" },
+        "source": { "type": "string", "maxLength": 80 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fromCurrency", "toCurrency", "rate", "source", "effectiveDate", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly spending budget per category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthKey": { "type": "string", "maxLength": 16 },
+        "category": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "limitAmount": { "type": "number" },
+        "alertThresholdPct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "monthKey", "category", "currency", "limitAmount", "alertThresholdPct", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User financial alert or confirmation notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 320 },
+        "severity": { "type": "string", "enum": ["info", "success", "warning", "security"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "severity", "read", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail for financial edits, deletions, lock overrides, exports, and backups.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 48 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "InvestmentItem": {
+      "title": "InvestmentItem",
+      "description": "Tracked investment with expected vs realised profit calculation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "amountInvested": { "type": "number" },
+        "currency": { "type": "string", "enum": ["KES", "USD", "EUR", "GBP", "UGX", "TZS"] },
+        "dateInvested": { "type": "string", "maxLength": 32 },
+        "expectedProfit": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "note": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "amountInvested", "currency", "dateInvested", "expectedProfit", "currentValue", "status", "createdAt", "updatedAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Metadata record verifying user-initiated data exports and backups.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 100 },
+        "recordCount": { "type": "number" },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "format": { "type": "string", "enum": ["json", "csv"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "label", "recordCount", "checksum", "format", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile isolated to its verified Firebase Auth UID owner."
+    },
+    "/users/{userId}/funds/{fundId}": {
+      "schema": { "$ref": "Fund" },
+      "description": "User's independent multi-currency funds and lock configurations."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "User's income, expense, savings, investment, and internal transfer transactions."
+    },
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": { "$ref": "InvestmentItem" },
+      "description": "User's tracked investments with projected and realised profit/loss."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "FinancialGoal" },
+      "description": "User's specialised goals across travel, budget, property, parents, adoption, and charity."
+    },
+    "/users/{userId}/exchangeRates/{rateId}": {
+      "schema": { "$ref": "ExchangeRate" },
+      "description": "User's stored multi-currency exchange rates with source and timestamp."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "Budget" },
+      "description": "User's monthly category budget limits."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "User's notifications and financial alerts."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Append-only immutable audit log of sensitive and financial actions."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "BackupRecord" },
+      "description": "Append-only record of verified backups and exports."
+    }
+  }
+}

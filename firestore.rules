@@ -1,0 +1,464 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isCurrency(c) {
+      return c is string && c in ['KES', 'USD', 'EUR', 'GBP', 'UGX', 'TZS'];
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal);
+    }
+
+    // Validation blueprint: UserProfile (backward compatible with Phase 1 + Phase 2 fields)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'role', 'reportingCurrency', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'email', 'phone', 'location', 'occupation', 'bio', 'memberSince',
+          'role', 'reportingCurrency', 'language', 'pinHash', 'survivalMode', 'biometricEnabled',
+          'notificationsEnabled', 'goalAlertsEnabled', 'quietModeEnabled', 'twoFactorEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isValidOptionalString(data, 'phone', 40)
+        && isValidOptionalString(data, 'location', 100)
+        && isValidOptionalString(data, 'occupation', 80)
+        && isValidOptionalString(data, 'bio', 280)
+        && isValidOptionalString(data, 'memberSince', 32)
+        && data.role is string && data.role == 'member'
+        && isCurrency(data.reportingCurrency)
+        && isValidOptionalString(data, 'language', 32)
+        && isValidOptionalString(data, 'pinHash', 128)
+        && (!('survivalMode' in data) || data.survivalMode is bool)
+        && (!('biometricEnabled' in data) || data.biometricEnabled is bool)
+        && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+        && (!('goalAlertsEnabled' in data) || data.goalAlertsEnabled is bool)
+        && (!('quietModeEnabled' in data) || data.quietModeEnabled is bool)
+        && (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Fund
+    function isValidFund(data, userId, fundId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'category', 'currency', 'balance', 'targetAmount', 'lockType', 'archived', 'allocations', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'category', 'description', 'currency',
+          'balance', 'targetAmount', 'lockType', 'maturityDate', 'archived',
+          'allocations', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == fundId
+        && data.userId is string && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.category is string && data.category in ['business', 'transport', 'health', 'education', 'emergency', 'custom']
+        && isValidOptionalString(data, 'description', 240)
+        && isCurrency(data.currency)
+        && data.balance is number && data.balance >= 0
+        && data.targetAmount is number && data.targetAmount >= 0
+        && data.lockType is string && data.lockType in ['none', 'strict', 'protected']
+        && isValidOptionalString(data, 'maturityDate', 32)
+        && data.archived is bool
+        && data.allocations is list && data.allocations.size() <= 12
+        && (data.allocations.size() == 0 || data.allocations[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Transaction (backward compatible with Phase 1 + Phase 2 savings, time, paymentMethod)
+    function isValidTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'type', 'amount', 'currency', 'baseAmount', 'baseCurrency',
+          'exchangeRateUsed', 'rateSource', 'category', 'title', 'date',
+          'recurring', 'status', 'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'type', 'amount', 'currency', 'baseAmount', 'baseCurrency',
+          'exchangeRateUsed', 'rateSource', 'category', 'title', 'note', 'date', 'time', 'paymentMethod',
+          'fundId', 'targetFundId', 'allocationName', 'goalId',
+          'recurring', 'recurrenceRule', 'status', 'receiptRef', 'idempotencyKey',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == txId
+        && data.userId is string && data.userId == userId
+        && data.type is string && data.type in ['income', 'expense', 'savings', 'investment', 'transfer']
+        && data.amount is number && data.amount > 0
+        && isCurrency(data.currency)
+        && data.baseAmount is number && data.baseAmount > 0
+        && isCurrency(data.baseCurrency)
+        && data.exchangeRateUsed is number && data.exchangeRateUsed > 0
+        && data.rateSource is string && data.rateSource.size() >= 1 && data.rateSource.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidOptionalString(data, 'note', 400)
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 32
+        && isValidOptionalString(data, 'time', 16)
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['cash', 'mpesa', 'bank', 'card']))
+        && isValidOptionalString(data, 'fundId', 128)
+        && isValidOptionalString(data, 'targetFundId', 128)
+        && isValidOptionalString(data, 'allocationName', 80)
+        && isValidOptionalString(data, 'goalId', 128)
+        && data.recurring is bool
+        && (!('recurrenceRule' in data) || (data.recurrenceRule is string && data.recurrenceRule in ['none', 'daily', 'weekly', 'monthly', 'annual']))
+        && data.status is string && data.status in ['completed', 'scheduled']
+        && isValidOptionalString(data, 'receiptRef', 180)
+        && data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: InvestmentItem (Phase 2)
+    function isValidInvestment(data, userId, invId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'amountInvested', 'currency',
+          'dateInvested', 'expectedProfit', 'currentValue', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'amountInvested', 'currency',
+          'dateInvested', 'expectedProfit', 'currentValue', 'status', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == invId
+        && data.userId is string && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.amountInvested is number && data.amountInvested > 0
+        && isCurrency(data.currency)
+        && data.dateInvested is string && data.dateInvested.size() >= 4 && data.dateInvested.size() <= 32
+        && data.expectedProfit is number
+        && data.currentValue is number && data.currentValue >= 0
+        && data.status is string && data.status in ['active', 'completed']
+        && isValidOptionalString(data, 'note', 320)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: FinancialGoal (extended with 'savings' module)
+    function isValidGoal(data, userId, goalId) {
+      return data.keys().hasAll(['id', 'userId', 'module', 'title', 'currency', 'targetAmount', 'savedAmount', 'spentAmount', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'module', 'title', 'subtitle', 'locationOrBeneficiary',
+          'currency', 'targetAmount', 'savedAmount', 'spentAmount',
+          'targetDate', 'givingPercent', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == goalId
+        && data.userId is string && data.userId == userId
+        && data.module is string && data.module in ['savings', 'travel', 'budget', 'property', 'parents', 'adoption', 'charity']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && isValidOptionalString(data, 'subtitle', 160)
+        && isValidOptionalString(data, 'locationOrBeneficiary', 120)
+        && isCurrency(data.currency)
+        && data.targetAmount is number && data.targetAmount >= 0
+        && data.savedAmount is number && data.savedAmount >= 0
+        && data.spentAmount is number && data.spentAmount >= 0
+        && isValidOptionalString(data, 'targetDate', 32)
+        && isValidOptionalNumber(data, 'givingPercent', 0)
+        && data.items is list && data.items.size() <= 12
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ExchangeRate
+    function isValidExchangeRate(data, userId, rateId) {
+      return data.keys().hasAll(['id', 'userId', 'fromCurrency', 'toCurrency', 'rate', 'source', 'effectiveDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'fromCurrency', 'toCurrency', 'rate', 'source', 'effectiveDate', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == rateId
+        && data.userId is string && data.userId == userId
+        && isCurrency(data.fromCurrency)
+        && isCurrency(data.toCurrency)
+        && data.rate is number && data.rate > 0
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 80
+        && data.effectiveDate is string && data.effectiveDate.size() >= 4 && data.effectiveDate.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Budget
+    function isValidBudget(data, userId, budgetId) {
+      return data.keys().hasAll(['id', 'userId', 'monthKey', 'category', 'currency', 'limitAmount', 'alertThresholdPct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'monthKey', 'category', 'currency', 'limitAmount', 'alertThresholdPct', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == budgetId
+        && data.userId is string && data.userId == userId
+        && data.monthKey is string && data.monthKey.size() >= 4 && data.monthKey.size() <= 16
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && isCurrency(data.currency)
+        && data.limitAmount is number && data.limitAmount >= 0
+        && data.alertThresholdPct is number && data.alertThresholdPct >= 1 && data.alertThresholdPct <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Notification
+    function isValidNotification(data, userId, notificationId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'severity', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'severity', 'read', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == notificationId
+        && data.userId is string && data.userId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 320
+        && data.severity is string && data.severity in ['info', 'success', 'warning', 'security']
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: AuditLog (append-only)
+    function isValidAuditLog(data, userId, logId) {
+      return data.keys().hasAll(['id', 'userId', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.id is string && data.id == logId
+        && data.userId is string && data.userId == userId
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 48
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 280
+        && data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: BackupRecord (append-only)
+    function isValidBackupRecord(data, userId, backupId) {
+      return data.keys().hasAll(['id', 'userId', 'label', 'recordCount', 'checksum', 'format', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'label', 'recordCount', 'checksum', 'format', 'createdAt'])
+        && data.id is string && data.id == backupId
+        && data.userId is string && data.userId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.recordCount is number && data.recordCount >= 0
+        && data.checksum is string && data.checksum.size() >= 4 && data.checksum.size() <= 128
+        && data.format is string && data.format in ['json', 'csv']
+        && data.createdAt is timestamp;
+    }
+
+    // Strict per-user isolated namespace
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'phone', 'location', 'occupation', 'bio', 'memberSince',
+          'reportingCurrency', 'language', 'pinHash', 'survivalMode', 'biometricEnabled',
+          'notificationsEnabled', 'goalAlertsEnabled', 'quietModeEnabled', 'twoFactorEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /funds/{fundId} {
+        allow get: if isValidId(userId) && isValidId(fundId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(fundId)
+          && isValidFund(incoming(), userId, fundId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(fundId)
+          && isValidFund(incoming(), userId, fundId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'currency', 'balance', 'targetAmount',
+            'lockType', 'maturityDate', 'archived', 'allocations', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(fundId) && isOwner(userId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().idempotencyKey == existing().idempotencyKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'amount', 'currency', 'baseAmount', 'baseCurrency', 'exchangeRateUsed',
+            'rateSource', 'category', 'title', 'note', 'date', 'time', 'paymentMethod', 'fundId',
+            'targetFundId', 'allocationName', 'goalId', 'recurring',
+            'recurrenceRule', 'status', 'receiptRef', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+      }
+
+      match /investments/{investmentId} {
+        allow get: if isValidId(userId) && isValidId(investmentId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(investmentId)
+          && isValidInvestment(incoming(), userId, investmentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(investmentId)
+          && isValidInvestment(incoming(), userId, investmentId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'amountInvested', 'currency', 'dateInvested',
+            'expectedProfit', 'currentValue', 'status', 'note', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(investmentId) && isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow get: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(goalId)
+          && isValidGoal(incoming(), userId, goalId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(goalId)
+          && isValidGoal(incoming(), userId, goalId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().module == existing().module
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subtitle', 'locationOrBeneficiary', 'currency',
+            'targetAmount', 'savedAmount', 'spentAmount', 'targetDate',
+            'givingPercent', 'items', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+      }
+
+      match /exchangeRates/{rateId} {
+        allow get: if isValidId(userId) && isValidId(rateId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(rateId)
+          && isValidExchangeRate(incoming(), userId, rateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(rateId)
+          && isValidExchangeRate(incoming(), userId, rateId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'rate', 'source', 'effectiveDate', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(rateId) && isOwner(userId);
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isValidId(userId) && isValidId(budgetId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(budgetId)
+          && isValidBudget(incoming(), userId, budgetId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(budgetId)
+          && isValidBudget(incoming(), userId, budgetId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'category', 'currency', 'limitAmount', 'alertThresholdPct', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(budgetId) && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(notificationId)
+          && isValidNotification(incoming(), userId, notificationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId) && isValidId(notificationId)
+          && isValidNotification(incoming(), userId, notificationId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(logId)
+          && isValidAuditLog(incoming(), userId, logId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId) && isValidId(backupId)
+          && isValidBackupRecord(incoming(), userId, backupId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

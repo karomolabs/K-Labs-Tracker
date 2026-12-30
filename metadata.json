@@ -1,0 +1,6 @@
+{
+  "name": "K Labs Tracker",
+  "description": "Personal financial, savings, multi-currency funds, investment, and lifestyle wealth management application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
