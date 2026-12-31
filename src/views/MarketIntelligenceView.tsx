@@ -18,6 +18,7 @@ import {
 import { useWealth } from '../context/WealthContext';
 import { Card, ModalSheet, PageHeading } from '../components/ui/Primitives';
 import { HelpTooltip } from '../components/HelpTooltip';
+import { apiUrl } from '../lib/runtime';
 import type { MarketAlert, MarketWatchItem, NewsArticle } from '../types/finance';
 
 interface MarketStatus {
@@ -156,7 +157,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
         q: q.trim(),
         limit: '36',
       });
-      const r = await fetch(`/api/news?${params.toString()}`);
+      const r = await fetch(apiUrl(`/api/news?${params.toString()}`));
       if (!r.ok) throw new Error('Unable to reach news service');
       const d = (await r.json()) as {
         articles: NewsArticle[];
@@ -179,7 +180,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
   };
 
   useEffect(() => {
-    fetch('/api/markets/status')
+    fetch(apiUrl('/api/markets/status'))
       .then((r) => r.json())
       .then((d: MarketStatus) => setStatus(d))
       .catch(() => setStatus(null));
@@ -194,7 +195,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
     setRefreshingNews(true);
     setNewsError('');
     try {
-      const r = await fetch('/api/news/refresh', { method: 'POST' });
+      const r = await fetch(apiUrl('/api/news/refresh'), { method: 'POST' });
       const d = await r.json();
       if (!r.ok) {
         setNewsError(d?.message || 'Could not reach news providers right now.');
@@ -210,7 +211,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
   const handleToggleWithdraw = async (art: NewsArticle) => {
     const nextStatus = art.status === 'withdrawn' ? 'approved' : 'withdrawn';
     try {
-      const r = await fetch('/api/news/admin/status', {
+      const r = await fetch(apiUrl('/api/news/admin/status'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: art.id, status: nextStatus }),
@@ -229,7 +230,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
     setExplainError('');
     setExplainLoading(true);
     try {
-      const r = await fetch('/api/news/explain', {
+      const r = await fetch(apiUrl('/api/news/explain'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -256,7 +257,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
     setLoadingBrief(true);
     setBriefError('');
     try {
-      const res = await fetch('/api/markets/research', {
+      const res = await fetch(apiUrl('/api/markets/research'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ region: targetRegion, topic: topic.trim() }),
@@ -282,7 +283,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
     setLoadingQuote(true);
     setQuoteResult(null);
     try {
-      const res = await fetch(`/api/markets/quote?symbol=${encodeURIComponent(quoteSymbol.trim())}`);
+      const res = await fetch(apiUrl(`/api/markets/quote?symbol=${encodeURIComponent(quoteSymbol.trim())}`));
       const data = (await res.json()) as QuoteResult;
       setQuoteResult(data);
     } catch {
@@ -618,7 +619,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
@@ -627,13 +628,13 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
                 ? 'Topic (e.g., CBK rate, 91-day T-bill)'
                 : 'Topic (e.g., S&P 500, gold, USD/KES)'
             }
-            className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]"
+            className="w-full sm:flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]"
           />
           <button
             type="button"
             onClick={() => fetchBriefing(briefRegion)}
             disabled={loadingBrief}
-            className="min-h-[40px] px-4 rounded-xl gold-cta text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[42px] px-4 rounded-xl gold-cta text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {loadingBrief ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Globe className="w-3.5 h-3.5" />}
             Load Briefing
@@ -676,17 +677,17 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
       {/* Live Quote Lookup (Honest Proxy) */}
       <Card className="space-y-3">
         <h2 className="font-display text-xl font-semibold text-[#FFF3E6]">Ticker Quote Lookup</h2>
-        <form onSubmit={fetchQuote} className="flex flex-wrap gap-2">
+        <form onSubmit={fetchQuote} className="flex flex-col sm:flex-row gap-2">
           <input
             value={quoteSymbol}
             onChange={(e) => setQuoteSymbol(e.target.value.toUpperCase())}
             placeholder="Symbol (e.g., AAPL, VOO, MSFT)"
-            className="flex-1 min-w-[160px] min-h-[40px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]"
+            className="w-full sm:flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]"
           />
           <button
             type="submit"
             disabled={loadingQuote}
-            className="min-h-[40px] px-4 rounded-xl emerald-cta text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[42px] px-4 rounded-xl emerald-cta text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
           >
             <Search className="w-3.5 h-3.5" /> Check Quote
           </button>
@@ -717,10 +718,10 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="space-y-3">
           <h3 className="font-display text-xl font-semibold text-[#FFF3E6]">Personal Watchlist</h3>
-          <form onSubmit={handleAddWatch} className="grid grid-cols-3 gap-2">
-            <input required placeholder="Symbol" value={wSym} onChange={(e) => setWSym(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-            <input placeholder="Name" value={wName} onChange={(e) => setWName(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-            <select value={wClass} onChange={(e) => setWClass(e.target.value as MarketWatchItem['assetClass'])} className="min-h-[38px] px-2 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
+          <form onSubmit={handleAddWatch} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input required placeholder="Symbol" value={wSym} onChange={(e) => setWSym(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+            <input placeholder="Name" value={wName} onChange={(e) => setWName(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+            <select value={wClass} onChange={(e) => setWClass(e.target.value as MarketWatchItem['assetClass'])} className="min-h-[42px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
               <option value="stock">Stock</option>
               <option value="etf">ETF</option>
               <option value="tbill">T-Bill</option>
@@ -729,7 +730,7 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
               <option value="commodity">Commodity</option>
               <option value="fx">FX</option>
             </select>
-            <button type="submit" className="col-span-3 min-h-[38px] rounded-xl border border-[#D4A017]/40 text-xs font-semibold text-[#E5BC4F] hover:bg-[#D4A017]/10 cursor-pointer flex items-center justify-center gap-1">
+            <button type="submit" className="sm:col-span-3 min-h-[42px] rounded-xl border border-[#D4A017]/40 text-xs font-semibold text-[#E5BC4F] hover:bg-[#D4A017]/10 cursor-pointer flex items-center justify-center gap-1">
               <Plus className="w-3.5 h-3.5" /> Add to Watchlist
             </button>
           </form>
@@ -738,13 +739,13 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
               <p className="text-xs text-[#FFF3E6]/50">No symbols saved yet.</p>
             ) : (
               state.watchlist.map((w) => (
-                <div key={w.id} className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs">
-                  <div>
+                <div key={w.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs">
+                  <div className="min-w-0">
                     <span className="font-mono-num font-semibold text-[#FFF3E6]">{w.symbol}</span>
                     <span className="text-[#FFF3E6]/60 ml-2">{w.name}</span>
                     <span className="text-[10px] text-[#D4A017] ml-2 uppercase">{w.market} · {w.assetClass}</span>
                   </div>
-                  <button type="button" onClick={() => deleteWatchItem(w.id)} className="text-[#FFF3E6]/45 hover:text-rose-400 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button type="button" aria-label={`Remove ${w.symbol} from watchlist`} onClick={() => deleteWatchItem(w.id)} className="min-w-[38px] min-h-[38px] rounded-lg flex items-center justify-center shrink-0 text-[#FFF3E6]/45 hover:text-rose-400 hover:bg-white/[0.05] cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               ))
             )}
@@ -755,15 +756,15 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
           <h3 className="font-display text-xl font-semibold text-[#FFF3E6] flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#D4A017]" /> Market Alert Notes
           </h3>
-          <form onSubmit={handleAddAlert} className="grid grid-cols-3 gap-2">
-            <input required placeholder="Symbol" value={alSym} onChange={(e) => setAlSym(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-            <select value={alCond} onChange={(e) => setAlCond(e.target.value as MarketAlert['condition'])} className="min-h-[38px] px-2 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
+          <form onSubmit={handleAddAlert} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input required placeholder="Symbol" value={alSym} onChange={(e) => setAlSym(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+            <select value={alCond} onChange={(e) => setAlCond(e.target.value as MarketAlert['condition'])} className="min-h-[42px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
               <option value="news">News Watch</option>
               <option value="above">Price Above</option>
               <option value="below">Price Below</option>
             </select>
-            <input required placeholder="Target / Note" value={alNote} onChange={(e) => setAlNote(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-            <button type="submit" className="col-span-3 min-h-[38px] rounded-xl border border-[#1FA34A]/40 text-xs font-semibold text-[#1FA34A] hover:bg-[#0B6B3A]/20 cursor-pointer">
+            <input required placeholder="Target / Note" value={alNote} onChange={(e) => setAlNote(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+            <button type="submit" className="sm:col-span-3 min-h-[42px] rounded-xl border border-[#1FA34A]/40 text-xs font-semibold text-[#1FA34A] hover:bg-[#0B6B3A]/20 cursor-pointer">
               Save Alert Reminder
             </button>
           </form>
@@ -772,14 +773,14 @@ export function MarketIntelligenceView({ onLearnEvent }: Props) {
           </p>
           <div className="space-y-2">
             {state.marketAlerts.map((a) => (
-              <div key={a.id} className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs">
-                <button type="button" onClick={() => toggleMarketAlert(a.id)} className="text-left cursor-pointer">
+              <div key={a.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs">
+                <button type="button" onClick={() => toggleMarketAlert(a.id)} className="text-left cursor-pointer min-w-0 flex-1 py-1">
                   <span className={`font-semibold ${a.active ? 'text-[#E5BC4F]' : 'text-[#FFF3E6]/40 line-through'}`}>
                     {a.symbol} ({a.condition})
                   </span>
-                  <span className="text-[#FFF3E6]/65 ml-2">{a.targetNote}</span>
+                  <span className="text-[#FFF3E6]/65 ml-2 break-words">{a.targetNote}</span>
                 </button>
-                <button type="button" onClick={() => deleteMarketAlert(a.id)} className="text-[#FFF3E6]/45 hover:text-rose-400 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" aria-label={`Delete alert for ${a.symbol}`} onClick={() => deleteMarketAlert(a.id)} className="min-w-[38px] min-h-[38px] rounded-lg flex items-center justify-center shrink-0 text-[#FFF3E6]/45 hover:text-rose-400 hover:bg-white/[0.05] cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             ))}
           </div>

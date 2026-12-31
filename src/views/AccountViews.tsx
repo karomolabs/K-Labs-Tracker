@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   Bell,
@@ -33,6 +33,19 @@ import type { CurrencyCode, NewsAlertPrefs, ThemeVariant } from '../types/financ
 import { Card, EmptyState, ModalSheet, PageHeading } from '../components/ui/Primitives';
 import { ProfileAvatarModal } from '../components/ProfileAvatarModal';
 import { UserAvatarCircle } from '../components/AppShell';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import {
+  checkBiometricCapability,
+  enrollBiometric,
+  removeBiometricCredential,
+  verifyBiometric,
+  type BiometricCapability,
+} from '../lib/biometrics';
+import {
+  readSecurityPrefs,
+  writeSecurityPrefs,
+  type OpeningSecurityPrefs,
+} from '../lib/securityPrefs';
 
 function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
   let score = 0;
@@ -155,6 +168,7 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
     signInWithGoogle,
     registerWithEmailPassword,
     loginWithEmailPassword,
+    resendVerificationEmail,
     sendPasswordReset,
     transferGuestDataToAccount,
     signOutUser,
@@ -166,8 +180,19 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
   const [location, setLocation] = useState(profile?.location || '');
   const [occupation, setOccupation] = useState(profile?.occupation || '');
   const [bio, setBio] = useState(profile?.bio || '');
-  const [memberSince, setMemberSince] = useState(profile?.memberSince || '2025');
+  const [memberSince, setMemberSince] = useState(profile?.memberSince || '2026');
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [saveProfileMsg, setSaveProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    setDisplayName(profile?.displayName || '');
+    setPhone(profile?.phone || '');
+    setLocation(profile?.location || '');
+    setOccupation(profile?.occupation || '');
+    setBio(profile?.bio || '');
+    setMemberSince(profile?.memberSince || '2026');
+  }, [profile]);
 
   // Email/Password Auth panel
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
@@ -176,7 +201,7 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
   const [authPhone, setAuthPhone] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [authMsg, setAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [authMsg, setAuthMsg] = useState<{ ok: boolean; text: string; code?: string } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [transferMsg, setTransferMsg] = useState('');
@@ -185,7 +210,22 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateProfile({ displayName, phone, location, occupation, bio, memberSince });
+    setSavingProfile(true);
+    setSaveProfileMsg(null);
+    try {
+      await updateProfile({ displayName, phone, location, occupation, bio, memberSince });
+      setSaveProfileMsg({
+        ok: true,
+        text: authMode === 'guest' ? 'Profile saved locally on this device.' : 'Profile synced to your private cloud account.',
+      });
+    } catch (err) {
+      setSaveProfileMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Could not save profile changes.',
+      });
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
@@ -200,10 +240,10 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
           phone: authPhone,
           password: authPassword,
         });
-        setAuthMsg({ ok: res.ok, text: res.message });
+        setAuthMsg({ ok: res.ok, text: res.message, code: res.code });
       } else {
         const res = await loginWithEmailPassword(authEmail, authPassword);
-        setAuthMsg({ ok: res.ok, text: res.message });
+        setAuthMsg({ ok: res.ok, text: res.message, code: res.code });
       }
     } finally {
       setAuthBusy(false);
@@ -248,7 +288,7 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
                 {authMode === 'guest' ? 'Guest Mode (Local Data)' : 'Verified Private Account'}
               </p>
               <p className="text-[11px] text-[#D4A017]/80 mt-0.5">
-                {profile?.occupation ? `${profile.occupation} · ` : ''}Member since {profile?.memberSince || '2025'}
+                {profile?.occupation ? `${profile.occupation} · ` : ''}Member since {profile?.memberSince || '2026'}
               </p>
             </div>
           </div>
@@ -420,15 +460,40 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
               )}
             </div>
             {authMsg && (
-              <p
-                className={`text-xs rounded-xl p-3 border ${
+              <div
+                className={`text-xs rounded-xl p-3 border space-y-2 ${
                   authMsg.ok
                     ? 'bg-[#0B6B3A]/20 border-[#1FA34A]/40 text-[#1FA34A]'
                     : 'bg-rose-500/10 border-rose-400/35 text-rose-200'
                 }`}
               >
-                {authMsg.text}
-              </p>
+                <p className="leading-relaxed">{authMsg.text}</p>
+                {authMsg.code === 'auth/email-not-verified' && (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      const res = await resendVerificationEmail(authEmail, authPassword);
+                      setAuthMsg({ ok: res.ok, text: res.message });
+                      setAuthBusy(false);
+                    }}
+                    className="text-[11px] font-semibold text-[#E5BC4F] hover:underline cursor-pointer"
+                  >
+                    Resend verification email
+                  </button>
+                )}
+                {authMsg.code === 'auth/operation-not-allowed' && (
+                  <div className="rounded-lg bg-black/35 border border-amber-400/35 p-2.5 text-[11px] text-amber-100 space-y-1 leading-relaxed">
+                    <p className="font-semibold text-[#E5BC4F]">How to enable Email/Password Sign-In:</p>
+                    <ol className="list-decimal list-inside space-y-0.5 text-[#FFF3E6]/85">
+                      <li>Open Firebase Console for project <strong>gen-lang-client-0605949117</strong>.</li>
+                      <li>Go to <strong>Authentication → Sign-in method</strong>.</li>
+                      <li>Click <strong>Email/Password</strong>, toggle <strong>Enable</strong>, and save.</li>
+                    </ol>
+                  </div>
+                )}
+              </div>
             )}
             <p className="text-[11px] text-[#FFF3E6]/45">
               Passwords are handled securely by Firebase Authentication — never stored in plaintext. If Email/Password sign-in is disabled in Firebase Console, use Google Sign-In above.
@@ -510,12 +575,24 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
               className="w-full px-3 py-2 rounded-xl bg-[#050505] border border-white/15 text-white text-sm"
             />
           </label>
-          <button
-            type="submit"
-            className="min-h-[42px] px-5 rounded-xl gold-cta text-sm font-semibold cursor-pointer"
-          >
-            Save Profile
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="min-h-[42px] px-5 rounded-xl gold-cta text-sm font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {savingProfile ? 'Saving...' : 'Save Profile'}
+            </button>
+            {saveProfileMsg && (
+              <span
+                className={`text-xs ${
+                  saveProfileMsg.ok ? 'text-[#1FA34A]' : 'text-rose-300'
+                }`}
+              >
+                {saveProfileMsg.text}
+              </span>
+            )}
+          </div>
         </form>
       </Card>
 
@@ -526,7 +603,7 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
             FOUNDER &amp; CEO · KAROMO LABS
           </p>
           <p className="font-display text-xl font-semibold text-white mt-0.5">William Karomo</p>
-          <p className="text-xs text-[#FFF3E6]/55">Est. 2025 · INVEST. GROW. LEAD.</p>
+          <p className="text-xs text-[#FFF3E6]/55">Est. 2026 · INVEST. GROW. LEAD.</p>
         </div>
       </Card>
 
@@ -541,7 +618,7 @@ export function ProfilesView({ onOpenAppearance }: { onOpenAppearance?: () => vo
   );
 }
 
-export function SecurityView() {
+export function SecurityView({ onLockNow }: { onLockNow?: () => void }) {
   const {
     authMode,
     profile,
@@ -560,12 +637,74 @@ export function SecurityView() {
     pushToast,
   } = useFinance();
 
+  const activeUserId = profile?.userId || 'guest_demo_sandbox';
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [pwMsg, setPwMsg] = useState('');
   const [restoreMsg, setRestoreMsg] = useState('');
+
+  const [bioCap, setBioCap] = useState<BiometricCapability | null>(null);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioMsg, setBioMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [secPrefs, setSecPrefs] = useState<OpeningSecurityPrefs>(() => readSecurityPrefs(activeUserId));
+
+  useEffect(() => {
+    setSecPrefs(readSecurityPrefs(activeUserId));
+    let alive = true;
+    checkBiometricCapability(activeUserId).then((cap) => {
+      if (alive) setBioCap(cap);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeUserId]);
+
+  const updateSecPref = (patch: Partial<OpeningSecurityPrefs>) => {
+    const next = { ...secPrefs, ...patch };
+    setSecPrefs(next);
+    writeSecurityPrefs(activeUserId, next);
+  };
+
+  const handleEnrollBio = async () => {
+    setBioBusy(true);
+    setBioMsg(null);
+    try {
+      const res = await enrollBiometric(activeUserId, profile?.displayName || 'K Labs Member');
+      if (res.ok) {
+        await updateProfile({ biometricEnabled: true });
+        setBioMsg({ ok: true, text: 'Biometrics enrolled! Tap "Test Biometric Unlock" below to verify on this device.' });
+      } else {
+        setBioMsg({ ok: false, text: res.error || 'Could not enroll biometrics.' });
+      }
+      setBioCap(await checkBiometricCapability(activeUserId));
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleTestBio = async () => {
+    setBioBusy(true);
+    setBioMsg(null);
+    try {
+      const res = await verifyBiometric(activeUserId);
+      setBioMsg(
+        res.ok
+          ? { ok: true, text: 'Verified! Your device fingerprint/face lock passed strict WebAuthn user verification.' }
+          : { ok: false, text: res.error || 'Biometric test failed.' }
+      );
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleRemoveBio = async () => {
+    removeBiometricCredential(activeUserId);
+    await updateProfile({ biometricEnabled: false });
+    setBioCap(await checkBiometricCapability(activeUserId));
+    setBioMsg({ ok: true, text: 'Biometric credential removed from this device.' });
+  };
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePw, setDeletePw] = useState('');
@@ -700,18 +839,115 @@ export function SecurityView() {
             </div>
           </form>
 
-          <label className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-3 cursor-pointer">
-            <span className="flex items-center gap-2 text-xs text-[#FFF3E6]/80">
-              <Fingerprint className="w-4 h-4 text-[#1FA34A]" />
-              Allow Fingerprint / Biometric unlock (PIN fallback)
-            </span>
-            <input
-              type="checkbox"
-              checked={Boolean(profile?.biometricEnabled)}
-              onChange={(e) => updateProfile({ biometricEnabled: e.target.checked })}
-              className="w-4 h-4 accent-[#1FA34A]"
-            />
-          </label>
+          <div className="pt-4 border-t border-white/[0.08] space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="flex items-center gap-2 text-xs font-semibold text-[#FFF3E6]">
+                  <Fingerprint className="w-4 h-4 text-[#1FA34A]" />
+                  Biometric Unlock (Real WebAuthn)
+                </p>
+                <p className="text-[11px] text-[#FFF3E6]/60 leading-snug">
+                  {bioCap === null
+                    ? 'Checking device biometric hardware...'
+                    : bioCap.available && bioCap.hasEnrolledCredential
+                    ? 'Enrolled & ready on this device (strict user verification enabled).'
+                    : bioCap.available
+                    ? 'Hardware supported — enroll your fingerprint or face lock to enable 1-tap unlock.'
+                    : bioCap.reason || 'Unavailable on this device or WebView.'}
+                </p>
+              </div>
+              {profile?.pinHash && onLockNow && (
+                <button
+                  type="button"
+                  onClick={onLockNow}
+                  className="shrink-0 min-h-[34px] px-3 rounded-lg border border-[#D4A017]/40 text-[11px] font-semibold text-[#E5BC4F] hover:bg-[#D4A017]/10 cursor-pointer"
+                >
+                  Lock Now
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {!bioCap?.hasEnrolledCredential ? (
+                <button
+                  type="button"
+                  disabled={!bioCap?.available || bioBusy}
+                  onClick={handleEnrollBio}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#0B6B3A]/45 border border-[#1FA34A]/50 text-xs font-semibold text-white cursor-pointer disabled:opacity-40"
+                >
+                  {bioBusy ? 'Waiting for sensor...' : 'Enroll Biometrics'}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={bioBusy}
+                    onClick={handleTestBio}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#0B6B3A]/45 border border-[#1FA34A]/50 text-xs font-semibold text-white cursor-pointer disabled:opacity-40"
+                  >
+                    {bioBusy ? 'Checking...' : 'Test Biometric Unlock'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bioBusy}
+                    onClick={handleRemoveBio}
+                    className="min-h-[38px] px-3 rounded-xl border border-white/15 text-xs text-rose-300 hover:bg-rose-500/10 cursor-pointer disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                </>
+              )}
+            </div>
+
+            {bioMsg && (
+              <p
+                className={`text-xs rounded-xl p-2.5 border ${
+                  bioMsg.ok
+                    ? 'bg-[#0B6B3A]/20 border-[#1FA34A]/40 text-[#1FA34A]'
+                    : 'bg-rose-500/10 border-rose-400/35 text-rose-200'
+                }`}
+              >
+                {bioMsg.text}
+              </p>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+            <p className="text-xs font-semibold text-[#D4A017]">Opening-App &amp; Privacy Protection</p>
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-xs text-[#FFF3E6]/80">Lock immediately when leaving or switching apps</span>
+              <input
+                type="checkbox"
+                checked={secPrefs.lockOnBackground}
+                onChange={(e) => updateSecPref({ lockOnBackground: e.target.checked })}
+                className="w-4 h-4 accent-[#1FA34A]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-xs text-[#FFF3E6]/80">Hide balances in Android Recent Apps switcher</span>
+              <input
+                type="checkbox"
+                checked={secPrefs.privacyScreen}
+                onChange={(e) => updateSecPref({ privacyScreen: e.target.checked })}
+                className="w-4 h-4 accent-[#1FA34A]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-xs text-[#FFF3E6]/80">Auto-lock idle timeout</span>
+              <select
+                value={secPrefs.idleTimeoutSeconds}
+                onChange={(e) =>
+                  updateSecPref({ idleTimeoutSeconds: Number(e.target.value) as 30 | 60 | 120 | 300 })
+                }
+                className="h-9 px-2.5 rounded-lg bg-[#050505] border border-white/15 text-xs text-white"
+              >
+                <option value={30}>30 seconds</option>
+                <option value={60}>1 minute</option>
+                <option value={120}>2 minutes</option>
+                <option value={300}>5 minutes</option>
+              </select>
+            </label>
+          </div>
         </Card>
 
         {/* Backup & Integrity Verification */}
@@ -958,7 +1194,7 @@ export function SettingsView({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {(
                 [
                   ['obsidian', 'Midnight', '#050505'],
@@ -1009,6 +1245,22 @@ export function SettingsView({
               ))}
             </select>
           </label>
+        </div>
+      </Card>
+
+      <Card accent="gold">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-semibold text-[#FFF3E6]">
+              Install K Labs Tracker
+            </h2>
+            <p className="text-xs text-[#FFF3E6]/70 leading-relaxed max-w-xl">
+              Install directly onto your Android or desktop home screen with the official KAROMO LABS K-gear icon, standalone launch, and offline access. Ready-to-drop native Android adaptive icon resources are also bundled under <span className="font-mono-num text-[#E5BC4F]">public/android-icons/</span>.
+            </p>
+          </div>
+          <div className="sm:w-52 shrink-0">
+            <PWAInstallButton variant="settings" />
+          </div>
         </div>
       </Card>
 

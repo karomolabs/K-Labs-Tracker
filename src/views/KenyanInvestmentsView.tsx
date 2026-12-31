@@ -31,7 +31,7 @@ export function KenyanInvestmentsView() {
   const [tbWht, setTbWht] = useState(15);
 
   // T-Bond calculator / entry
-  const [bdCode, setBdCode] = useState('FXD1/2025/10');
+  const [bdCode, setBdCode] = useState('FXD1/2026/10');
   const [bdFace, setBdFace] = useState(100000);
   const [bdCoupon, setBdCoupon] = useState(14);
   const [bdYears, setBdYears] = useState(10);

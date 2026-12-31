@@ -185,6 +185,7 @@ export function ModalSheet({
   subtitle,
   onClose,
   children,
+  footer,
   maxWidth = 'max-w-xl',
 }: {
   open: boolean;
@@ -192,6 +193,7 @@ export function ModalSheet({
   subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   maxWidth?: string;
 }) {
   if (!open) return null;
@@ -202,27 +204,47 @@ export function ModalSheet({
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidth} max-h-[92vh] overflow-y-auto bg-[#0C0F0D] gold-border rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl`}
+        className={`w-full ${maxWidth} max-h-[88dvh] sm:max-h-[90dvh] flex flex-col gold-border rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden`}
+        style={{ backgroundColor: 'color-mix(in srgb, var(--kl-surface-solid) 94%, transparent)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
       >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 sm:hidden" />
-        <div className="flex items-start justify-between gap-4 mb-5">
-          <div>
-            <h2 className="font-display text-2xl font-semibold text-[#FFF3E6] leading-tight">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="text-xs text-[#FFF3E6]/60 mt-1">{subtitle}</p>
-            )}
+        <div className="shrink-0 px-5 sm:px-6 pt-3 sm:pt-5 pb-3 border-b border-white/[0.07]">
+          <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="font-display text-2xl font-semibold text-[#FFF3E6] leading-tight">
+                {title}
+              </h2>
+              {subtitle && (
+                <p className="text-xs text-[#FFF3E6]/60 mt-1 leading-snug">{subtitle}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="min-w-[40px] min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/70 hover:text-white hover:bg-white/5 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="min-w-[40px] min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/70 hover:text-white hover:bg-white/5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
-        {children}
+
+        <div
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 ${
+            footer ? '' : 'pb-[max(1.25rem,env(safe-area-inset-bottom))]'
+          }`}
+        >
+          {children}
+        </div>
+
+        {footer && (
+          <div
+            className="shrink-0 border-t border-white/[0.08] px-5 sm:px-6 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]"
+            style={{ backgroundColor: 'var(--kl-surface-solid)' }}
+          >
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

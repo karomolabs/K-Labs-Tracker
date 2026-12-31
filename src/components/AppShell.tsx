@@ -52,9 +52,10 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { useWealth } from '../context/WealthContext';
 import { ASSETS } from '../lib/demoData';
-import { getResolvedBackgroundUrl } from '../lib/appearance';
+import { getFallbackWallpaperSrc, getResolvedBackgroundUrl } from '../lib/appearance';
 import type { NavSection } from '../types/finance';
 import { SafeImage } from './ui/Primitives';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const NAV_GROUPS: {
   label: string;
@@ -224,10 +225,10 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
       className="flex flex-col h-full border-r border-white/[0.08]"
       style={{
         backgroundColor: hasBg
-          ? 'color-mix(in srgb, var(--kl-shell) 86%, transparent)'
+          ? 'color-mix(in srgb, var(--kl-shell) 62%, transparent)'
           : 'var(--kl-shell)',
-        backdropFilter: hasBg ? 'blur(16px)' : undefined,
-        WebkitBackdropFilter: hasBg ? 'blur(16px)' : undefined,
+        backdropFilter: hasBg ? 'blur(14px)' : undefined,
+        WebkitBackdropFilter: hasBg ? 'blur(14px)' : undefined,
       }}
     >
       <div className="flex items-center justify-between px-4 h-16 border-b border-white/[0.07] shrink-0">
@@ -239,15 +240,15 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
           <SafeImage
             src={ASSETS.logo}
             alt="KAROMO LABS emblem"
-            className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[#D4A017]/50"
+            className="w-9 h-9 rounded-lg object-contain bg-[#050805] shrink-0 border border-[#D4A017]/50"
             fallbackIcon={<span className="font-display font-bold text-lg">K</span>}
           />
           <div className="min-w-0">
             <span className="font-display text-lg font-bold text-[#FFF3E6] block leading-tight tracking-wide truncate">
-              KAROMO LABS
+              K Labs Tracker
             </span>
-            <span className="text-[9px] font-semibold tracking-[0.18em] text-[#D4A017] block">
-              INVEST. GROW. LEAD.
+            <span className="text-[9px] font-semibold tracking-[0.16em] text-[#D4A017] block truncate">
+              KAROMO LABS
             </span>
           </div>
         </button>
@@ -372,6 +373,7 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
             </p>
           </div>
         </button>
+        <PWAInstallButton variant="sidebar" />
         {authMode === 'guest' && (
           <button
             onClick={signInWithGoogle}
@@ -387,21 +389,30 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
 
   return (
     <div
-      className="relative min-h-screen flex"
+      className="relative min-h-[100dvh] w-full max-w-[100vw] overflow-x-clip flex"
       style={{
         backgroundColor: hasBg ? 'transparent' : 'var(--kl-bg)',
         color: 'var(--kl-text)',
       }}
     >
-      {/* Fixed customisable background gallery layer (offline-bundled images, gradients, solids) */}
+      {/* Fixed customisable background gallery layer (offline HD + online HD + gradients + solids) */}
       <div className="kl-bg-layer" aria-hidden="true">
-        {hasBg && (resolvedBg.kind === 'image' || resolvedBg.kind === 'upload') && (
+        {hasBg && (resolvedBg.kind === 'image' || resolvedBg.kind === 'upload' || resolvedBg.kind === 'remote') && (
           <img
+            key={resolvedBg.value}
             src={resolvedBg.value}
             alt=""
-            className="absolute inset-0 w-full h-full object-cover transition-[filter] duration-200"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const img = e.currentTarget;
+              const fallback = getFallbackWallpaperSrc();
+              if (img.src !== fallback) {
+                img.src = fallback;
+              }
+            }}
+            className="absolute inset-0 w-full h-full object-cover transition-[filter,opacity] duration-300"
             style={{
-              filter: `brightness(${activeAppearance.bgBrightness}%) blur(${activeAppearance.bgBlur}px)`,
+              filter: `brightness(${activeAppearance.bgBrightness}%) saturate(1.08) blur(${activeAppearance.bgBlur}px)`,
               transform: `scale(${bgScale})`,
             }}
           />
@@ -448,29 +459,34 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Compact sticky top header */}
         <header
-          className="sticky top-0 z-30 h-14 backdrop-blur-md border-b border-white/[0.07] px-4 lg:px-8 flex items-center justify-between gap-4"
-          style={{ backgroundColor: 'rgba(var(--kl-overlay-rgb), 0.88)' }}
+          className="sticky top-0 z-30 h-14 backdrop-blur-md border-b border-white/[0.08] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4"
+          style={{
+            backgroundColor: hasBg
+              ? 'rgba(var(--kl-overlay-rgb), 0.54)'
+              : 'rgba(var(--kl-overlay-rgb), 0.88)',
+          }}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden min-w-[44px] min-h-[44px] -ml-2 rounded-xl flex items-center justify-center text-[#FFF3E6]/85 hover:text-white cursor-pointer"
+              className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-[#FFF3E6]/85 hover:text-white cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="lg:hidden flex items-center gap-2 min-w-0 cursor-pointer"
+              className="lg:hidden flex items-center gap-2 min-w-0 cursor-pointer shrink-0"
+              aria-label="Go to Home dashboard"
             >
               <SafeImage
                 src={ASSETS.logo}
-                alt=""
-                className="w-7 h-7 rounded-md object-cover border border-[#D4A017]/50 shrink-0"
+                alt="KAROMO LABS"
+                className="w-7 h-7 rounded-md object-contain bg-[#050805] border border-[#D4A017]/50 shrink-0"
               />
-              <span className="font-display text-lg font-bold text-[#FFF3E6] whitespace-nowrap truncate">
-                KAROMO LABS
+              <span className="hidden min-[400px]:inline font-display text-lg font-bold text-[#FFF3E6] whitespace-nowrap truncate">
+                K Labs
               </span>
             </button>
             <span className="hidden lg:inline text-xs text-[#FFF3E6]/60 whitespace-nowrap">
@@ -481,12 +497,15 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div className="hidden sm:inline-flex">
+              <PWAInstallButton variant="compact" />
+            </div>
             <button
               onClick={() => onNavigate('appearance')}
               aria-label="Appearance and Themes"
               title="Appearance & Themes"
-              className={`min-w-[40px] min-h-[40px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+              className={`min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                 active === 'appearance'
                   ? 'border-[#D4A017] bg-[#D4A017]/15 text-[#D4A017]'
                   : 'border-white/10 text-[#D4A017] hover:text-[#E5BC4F] hover:bg-white/5'
@@ -505,14 +524,14 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
             <button
               onClick={() => setHideBalances(!hideBalances)}
               aria-label={hideBalances ? 'Show balances' : 'Hide balances'}
-              className="min-w-[40px] min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/75 hover:text-white hover:bg-white/5 cursor-pointer"
+              className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/75 hover:text-white hover:bg-white/5 cursor-pointer"
             >
               {hideBalances ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
             <button
               onClick={() => onNavigate('notifications')}
               aria-label="Notifications"
-              className="relative min-w-[40px] min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/75 hover:text-white hover:bg-white/5 cursor-pointer"
+              className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-white/10 flex items-center justify-center text-[#FFF3E6]/75 hover:text-white hover:bg-white/5 cursor-pointer"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
@@ -531,17 +550,17 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
         </header>
 
         {/* Scrollable page body */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-8 min-w-0">
           {children}
         </main>
 
         {/* Brand Footer */}
-        <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 lg:pb-8 pt-4 border-t border-white/[0.06] text-center space-y-1">
+        <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-28 lg:pb-10 pt-4 border-t border-white/[0.06] text-center space-y-1">
           <p className="text-[11px] tracking-[0.14em] text-[#D4A017]/85 font-semibold">
-            KAROMO LABS · INVEST. GROW. LEAD.
+            KAROMO LABS · INNOVATE • EMPOWER • TRANSFORM
           </p>
           <p className="text-[11px] text-[#FFF3E6]/45">
-            Est. 2025 · Founder &amp; CEO William Karomo
+            K Labs Tracker · Est. 2026 · Founder &amp; CEO William Karomo
           </p>
         </footer>
       </div>
@@ -549,53 +568,58 @@ export function AppShell({ active, onNavigate, onOpenAdd, children }: Props) {
       {/* Mobile bottom thumb navigation bar with prominent central Add button */}
       <nav
         aria-label="Quick navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080B09]/95 backdrop-blur-md border-t border-white/[0.1] px-2 pt-1 pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t border-white/[0.1] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        style={{
+          backgroundColor: hasBg
+            ? 'rgba(var(--kl-overlay-rgb), 0.66)'
+            : 'rgba(var(--kl-overlay-rgb), 0.94)',
+        }}
       >
         <div className="grid grid-cols-5 items-center h-14 max-w-lg mx-auto">
           <button
             onClick={() => onNavigate('home')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            className={`min-h-[44px] min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
               active === 'home' ? 'text-[#D4A017]' : 'text-[#FFF3E6]/60'
             }`}
           >
             <Home className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Home</span>
+            <span className="text-[10px] font-medium truncate max-w-full">Home</span>
           </button>
           <button
             onClick={() => onNavigate('tracker')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            className={`min-h-[44px] min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
               active === 'tracker' || active === 'overview' ? 'text-[#D4A017]' : 'text-[#FFF3E6]/60'
             }`}
           >
             <ListOrdered className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Tracker</span>
+            <span className="text-[10px] font-medium truncate max-w-full">Tracker</span>
           </button>
           <div className="flex items-center justify-center">
             <button
               onClick={onOpenAdd}
               aria-label="Add financial entry"
-              className="-mt-5 w-13 h-13 rounded-full gold-cta flex items-center justify-center shadow-lg shadow-[#D4A017]/25 border-2 border-[#050505] cursor-pointer active:scale-95 transition-transform"
+              className="-mt-5 w-[54px] h-[54px] rounded-full gold-cta flex items-center justify-center shadow-lg shadow-[#D4A017]/25 border-2 border-[#050505] cursor-pointer active:scale-95 transition-transform"
             >
               <Plus className="w-6 h-6 text-[#050505]" />
             </button>
           </div>
           <button
             onClick={() => onNavigate('goals')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            className={`min-h-[44px] min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
               active === 'goals' ? 'text-[#D4A017]' : 'text-[#FFF3E6]/60'
             }`}
           >
             <Target className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Goals</span>
+            <span className="text-[10px] font-medium truncate max-w-full">Goals</span>
           </button>
           <button
             onClick={() => onNavigate('profiles')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            className={`min-h-[44px] min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
               active === 'profiles' ? 'text-[#D4A017]' : 'text-[#FFF3E6]/60'
             }`}
           >
             <UserCircle2 className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Profile</span>
+            <span className="text-[10px] font-medium truncate max-w-full">Profile</span>
           </button>
         </div>
       </nav>

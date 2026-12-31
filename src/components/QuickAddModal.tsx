@@ -224,7 +224,7 @@ export function QuickAddModal({
             key={t.id}
             type="button"
             onClick={() => handleTypeSwitch(t.id)}
-            className={`min-h-[42px] px-1 rounded-lg text-[11px] sm:text-xs font-medium flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] min-w-0 px-0.5 sm:px-2 rounded-lg text-[10px] sm:text-xs font-medium flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-colors cursor-pointer ${
               type === t.id
                 ? t.id === 'expense'
                   ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
@@ -237,7 +237,7 @@ export function QuickAddModal({
             }`}
           >
             {t.icon}
-            <span>{t.label}</span>
+            <span className="truncate max-w-full">{t.label}</span>
           </button>
         ))}
       </div>

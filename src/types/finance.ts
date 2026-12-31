@@ -534,7 +534,7 @@ export type CardStyle = 'solid' | 'glass' | 'bordered';
 export type CornerStyle = 'rounded' | 'standard';
 export type DensityMode = 'comfortable' | 'compact';
 export type AnimationMode = 'standard' | 'reduced';
-export type BackgroundKind = 'none' | 'image' | 'gradient' | 'solid' | 'upload';
+export type BackgroundKind = 'none' | 'image' | 'gradient' | 'solid' | 'upload' | 'remote';
 
 export interface AppearanceSettings {
   mode: ThemeMode;
@@ -547,6 +547,9 @@ export interface AppearanceSettings {
   backgroundKind: BackgroundKind;
   backgroundId: string; // preset image/gradient/solid ID
   customBackgroundDataUrl?: string; // compressed offline data URL for uploaded photo
+  remoteBackgroundUrl?: string; // verified live online wallpaper URL
+  remoteBackgroundTitle?: string;
+  remoteBackgroundCredit?: string;
   bgBrightness: number; // 35..130 (%)
   bgBlur: number; // 0..20 (px)
   bgOverlay: number; // 0..95 (%)

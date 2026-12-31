@@ -132,22 +132,40 @@ function loadState(storageKey: string): WealthStoreState {
         parsed.themeVariant && ['obsidian', 'emerald', 'charcoal'].includes(parsed.themeVariant)
           ? parsed.themeVariant
           : 'obsidian',
-      appearance: {
-        ...DEFAULT_APPEARANCE,
-        ...(parsed.appearance && typeof parsed.appearance === 'object' ? parsed.appearance : {}),
-        bgBrightness:
-          typeof parsed.appearance?.bgBrightness === 'number'
-            ? Math.min(130, Math.max(35, parsed.appearance.bgBrightness))
-            : DEFAULT_APPEARANCE.bgBrightness,
-        bgBlur:
-          typeof parsed.appearance?.bgBlur === 'number'
-            ? Math.min(20, Math.max(0, parsed.appearance.bgBlur))
-            : DEFAULT_APPEARANCE.bgBlur,
-        bgOverlay:
-          typeof parsed.appearance?.bgOverlay === 'number'
-            ? Math.min(95, Math.max(0, parsed.appearance.bgOverlay))
-            : DEFAULT_APPEARANCE.bgOverlay,
-      },
+      appearance: (() => {
+        const merged: AppearanceSettings = {
+          ...DEFAULT_APPEARANCE,
+          ...(parsed.appearance && typeof parsed.appearance === 'object' ? parsed.appearance : {}),
+          bgBrightness:
+            typeof parsed.appearance?.bgBrightness === 'number'
+              ? Math.min(130, Math.max(35, parsed.appearance.bgBrightness))
+              : DEFAULT_APPEARANCE.bgBrightness,
+          bgBlur:
+            typeof parsed.appearance?.bgBlur === 'number'
+              ? Math.min(20, Math.max(0, parsed.appearance.bgBlur))
+              : DEFAULT_APPEARANCE.bgBlur,
+          bgOverlay:
+            typeof parsed.appearance?.bgOverlay === 'number'
+              ? Math.min(95, Math.max(0, parsed.appearance.bgOverlay))
+              : DEFAULT_APPEARANCE.bgOverlay,
+        };
+        try {
+          const migKey = 'karomo_wallpaper_vivid_v2';
+          if (typeof window !== 'undefined' && !window.localStorage.getItem(migKey)) {
+            window.localStorage.setItem(migKey, '1');
+            const looksLikeOldHiddenDefault =
+              merged.backgroundKind === 'none' &&
+              merged.cardStyle === 'solid' &&
+              merged.bgOverlay === 62;
+            if (looksLikeOldHiddenDefault) {
+              return { ...merged, ...DEFAULT_APPEARANCE };
+            }
+          }
+        } catch {
+          // Ignore storage error
+        }
+        return merged;
+      })(),
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       dashboardPrefs: {
         ...emptyWealthState().dashboardPrefs,

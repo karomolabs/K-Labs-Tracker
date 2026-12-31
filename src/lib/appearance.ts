@@ -588,16 +588,18 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   mode: 'dark',
   preset: 'midnight_elite',
   accent: 'theme',
-  cardStyle: 'solid',
+  cardStyle: 'glass',
   corners: 'rounded',
   density: 'comfortable',
   motion: 'standard',
-  backgroundKind: 'none',
+  backgroundKind: 'image',
   backgroundId: 'city_nairobi',
-  bgBrightness: 82,
+  bgBrightness: 100,
   bgBlur: 0,
-  bgOverlay: 62,
+  bgOverlay: 30,
 };
+
+export const VIVID_GLASS_DEFAULT_ID = 'city_nairobi';
 
 export function resolveEffectiveMode(mode: ThemeMode): 'dark' | 'light' {
   if (mode === 'light') return 'light';
@@ -643,6 +645,10 @@ export function getResolvedPalette(settings: AppearanceSettings): {
   };
 }
 
+export function getFallbackWallpaperSrc(): string {
+  return bgNairobi;
+}
+
 export function getResolvedBackgroundUrl(settings: AppearanceSettings): {
   kind: AppearanceSettings['backgroundKind'];
   value: string;
@@ -650,6 +656,9 @@ export function getResolvedBackgroundUrl(settings: AppearanceSettings): {
   if (settings.backgroundKind === 'none') return { kind: 'none', value: '' };
   if (settings.backgroundKind === 'upload' && settings.customBackgroundDataUrl) {
     return { kind: 'upload', value: settings.customBackgroundDataUrl };
+  }
+  if (settings.backgroundKind === 'remote' && settings.remoteBackgroundUrl) {
+    return { kind: 'remote', value: settings.remoteBackgroundUrl };
   }
   const found = BACKGROUND_GALLERY.find((b) => b.id === settings.backgroundId);
   if (!found) return { kind: 'none', value: '' };
@@ -660,6 +669,7 @@ export function applyAppearanceToDom(settings: AppearanceSettings) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const { effectiveMode, palette } = getResolvedPalette(settings);
+  const hasBg = settings.backgroundKind !== 'none';
 
   root.setAttribute('data-mode', effectiveMode);
   root.setAttribute('data-theme-preset', settings.preset);
@@ -667,18 +677,27 @@ export function applyAppearanceToDom(settings: AppearanceSettings) {
   root.setAttribute('data-corners', settings.corners);
   root.setAttribute('data-density', settings.density);
   root.setAttribute('data-motion', settings.motion);
+  root.setAttribute('data-has-bg', hasBg ? '1' : '0');
   root.classList.toggle('dark', effectiveMode === 'dark');
 
   const cardBgAlpha =
     settings.cardStyle === 'glass'
+      ? hasBg
+        ? effectiveMode === 'light'
+          ? 0.62
+          : 0.50
+        : effectiveMode === 'light'
+        ? 0.92
+        : 0.88
+      : hasBg
       ? effectiveMode === 'light'
-        ? 0.78
-        : 0.68
-      : settings.backgroundKind !== 'none'
-      ? effectiveMode === 'light'
-        ? 0.9
-        : 0.86
+        ? 0.82
+        : 0.74
       : 1;
+
+  const inputBg = hasBg
+    ? `color-mix(in srgb, ${palette.inputBg} ${effectiveMode === 'light' ? '74%' : '56%'}, transparent)`
+    : palette.inputBg;
 
   const style = root.style;
   style.setProperty('--kl-bg', palette.bg);
@@ -686,7 +705,7 @@ export function applyAppearanceToDom(settings: AppearanceSettings) {
   style.setProperty('--kl-surface', `rgba(${palette.surfaceRgb}, ${cardBgAlpha})`);
   style.setProperty('--kl-surface-solid', palette.surface);
   style.setProperty('--kl-surface-alt', palette.surfaceAlt);
-  style.setProperty('--kl-input-bg', palette.inputBg);
+  style.setProperty('--kl-input-bg', inputBg);
   style.setProperty('--kl-text', palette.text);
   style.setProperty('--kl-text-heading', palette.textHeading);
   style.setProperty('--kl-text-muted', palette.textMuted);
@@ -702,9 +721,9 @@ export function applyAppearanceToDom(settings: AppearanceSettings) {
   style.setProperty('--kl-card-pad', settings.density === 'compact' ? '0.9rem' : '1.25rem');
   style.setProperty(
     '--kl-card-blur',
-    settings.cardStyle === 'glass' ? '14px' : '0px',
+    settings.cardStyle === 'glass' ? '12px' : settings.cardStyle === 'bordered' && hasBg ? '8px' : '0px',
   );
-  style.setProperty('--kl-has-bg', settings.backgroundKind !== 'none' ? '1' : '0');
+  style.setProperty('--kl-has-bg', hasBg ? '1' : '0');
 }
 
 /**

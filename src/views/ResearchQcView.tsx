@@ -88,7 +88,7 @@ export function ResearchQcView() {
         <strong className="text-[#E5BC4F]">Honesty Guarantee:</strong> Updating this knowledge base does <em>not</em> retrain the underlying AI model. Confidential personal financial records are never used to train public models.
       </Card>
 
-      <div className="grid grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Card accent="emerald">
           <p className="text-[11px] text-[#FFF3E6]/60 uppercase tracking-wider">Approved</p>
           <p className="font-mono-num text-2xl font-semibold text-[#1FA34A] mt-1">{approvedCount}</p>

@@ -1044,6 +1044,150 @@ Clearly separate confirmed facts from preliminary reporting and speculation. End
     }
   });
 
+  // ── Live Online Wallpaper Explorer (keyless Wikimedia Commons proxy + cache) ──
+  const WALLPAPER_CACHE_TTL_MS = 15 * 60_000;
+  const wallpaperCache = new Map<string, { payload: unknown; expiresAt: number }>();
+  const EXCLUDED_WALLPAPER_TITLE_RE =
+    /\b(map|locator|coat of arms|flag of|logo|icon|seal|diagram|chart|graph|blueprint|floor ?plan|stamp|coin|banknote|currency|signature|portrait of|mugshot|newspaper|book|manuscript|poster|pamphlet|document|screenshot|plaque|grave|cemetery|war|battle|soldier|wreck|accident|protest|sketch|drawing|svg|vector)\b/i;
+
+  function cleanCommonsTitleServer(rawTitle: string): string {
+    return rawTitle
+      .replace(/^File:/i, '')
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[_]+/g, ' ')
+      .replace(/\s*\([^)]{1,40}\)\s*$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 64);
+  }
+
+  function stripHtmlServer(value?: string): string {
+    if (!value) return '';
+    return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  app.get('/api/wallpapers', rateLimit, async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : 'dramatic landscape sunset nature photography';
+    const category = typeof req.query.category === 'string' ? req.query.category.trim().slice(0, 40) : 'Trending';
+    const offset = Math.max(0, Math.min(5000, Number(req.query.offset) || 0));
+    const limit = Math.min(24, Math.max(8, Number(req.query.limit) || 16));
+    const cacheKey = `${q.toLowerCase()}|${offset}|${limit}`;
+    const now = Date.now();
+
+    const cached = wallpaperCache.get(cacheKey);
+    if (cached && now < cached.expiresAt) {
+      return res.json(cached.payload);
+    }
+
+    try {
+      const params = new URLSearchParams({
+        action: 'query',
+        format: 'json',
+        generator: 'search',
+        gsrnamespace: '6',
+        gsrlimit: String(Math.min(40, limit * 2)),
+        gsroffset: String(offset),
+        gsrsearch: `${q} filetype:bitmap`,
+        prop: 'imageinfo',
+        iiprop: 'url|size|mime|extmetadata',
+        iiurlwidth: '1280',
+      });
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const upstream = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
+        signal: ctrl.signal,
+        headers: { 'User-Agent': 'KaromoLabsTracker/2.0 (Financial Wallpaper Library)' },
+      });
+      clearTimeout(timer);
+
+      if (!upstream.ok) {
+        return res.status(502).json({ error: `Wallpaper library returned HTTP ${upstream.status}.` });
+      }
+
+      const data = (await upstream.json()) as {
+        query?: {
+          pages?: Record<
+            string,
+            {
+              pageid?: number;
+              title?: string;
+              index?: number;
+              imageinfo?: Array<{
+                url?: string;
+                thumburl?: string;
+                width?: number;
+                height?: number;
+                mime?: string;
+                descriptionurl?: string;
+                extmetadata?: {
+                  Artist?: { value?: string };
+                  LicenseShortName?: { value?: string };
+                };
+              }>;
+            }
+          >;
+        };
+        continue?: { gsroffset?: number };
+      };
+
+      const pages = Object.values(data.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+      const seen = new Set<string>();
+      const items = [];
+
+      for (const page of pages) {
+        const info = page.imageinfo?.[0];
+        if (!info || !page.title) continue;
+        if (!/^image\/(jpeg|webp|png)$/i.test(info.mime || '')) continue;
+        if (EXCLUDED_WALLPAPER_TITLE_RE.test(page.title)) continue;
+        const w = info.width || 0;
+        const h = info.height || 0;
+        if (w < 960 || h < 540) continue;
+        const ratio = w / h;
+        if (ratio < 1.1 || ratio > 2.6) continue;
+
+        const fullUrl = info.thumburl || info.url || '';
+        if (!fullUrl || !/^https:\/\//i.test(fullUrl) || seen.has(fullUrl)) continue;
+        seen.add(fullUrl);
+
+        const thumbUrl = fullUrl.replace(/\/\d+px-/, '/640px-');
+        const artist = stripHtmlServer(info.extmetadata?.Artist?.value).slice(0, 40);
+        const license = stripHtmlServer(info.extmetadata?.LicenseShortName?.value).slice(0, 24);
+        const credit = [artist || 'Wikimedia Commons', license].filter(Boolean).join(' · ');
+
+        items.push({
+          id: `wm_${page.pageid ?? items.length}`,
+          title: cleanCommonsTitleServer(page.title) || category,
+          thumbUrl: thumbUrl || fullUrl,
+          fullUrl,
+          width: w,
+          height: h,
+          category,
+          credit,
+          pageUrl: info.descriptionurl || 'https://commons.wikimedia.org',
+        });
+      }
+
+      const payload = {
+        items,
+        nextOffset: typeof data.continue?.gsroffset === 'number' ? data.continue.gsroffset : null,
+        source: 'Wikimedia Commons',
+      };
+
+      if (wallpaperCache.size > 120) {
+        const oldestKey = wallpaperCache.keys().next().value;
+        if (oldestKey) wallpaperCache.delete(oldestKey);
+      }
+      wallpaperCache.set(cacheKey, { payload, expiresAt: now + WALLPAPER_CACHE_TTL_MS });
+
+      return res.json(payload);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.slice(0, 120) : 'Network error';
+      console.warn('[/api/wallpapers] failed:', msg);
+      return res.status(502).json({ error: 'Could not reach online wallpaper library right now.' });
+    }
+  });
+
   // ── Vite Middleware (dev) or Static Dist (production) ──
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

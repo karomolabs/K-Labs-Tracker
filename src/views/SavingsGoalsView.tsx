@@ -222,14 +222,14 @@ export function SavingsGoalsView() {
                     <button
                       onClick={() => openEdit(g)}
                       aria-label={`Edit ${g.title}`}
-                      className="min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center text-[#FFF3E6]/55 hover:text-[#E5BC4F] hover:bg-white/5 cursor-pointer"
+                      className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#FFF3E6]/55 hover:text-[#E5BC4F] hover:bg-white/5 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => setPendingDelete(g)}
                       aria-label={`Delete ${g.title}`}
-                      className="min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center text-[#FFF3E6]/55 hover:text-rose-300 hover:bg-white/5 cursor-pointer"
+                      className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-[#FFF3E6]/55 hover:text-rose-300 hover:bg-white/5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

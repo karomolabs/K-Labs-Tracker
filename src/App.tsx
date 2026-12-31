@@ -3,9 +3,12 @@ import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { WealthProvider, useWealth } from './context/WealthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppShell } from './components/AppShell';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { QuickAddModal } from './components/QuickAddModal';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { PinLockScreen, SplashScreen } from './components/SplashLockGate';
+import { readSecurityPrefs, type OpeningSecurityPrefs } from './lib/securityPrefs';
+import { ASSETS } from './lib/demoData';
 import { HomeDashboard } from './views/HomeDashboard';
 import { TransactionsView } from './views/TransactionsView';
 import { FundsView } from './views/FundsView';
@@ -57,6 +60,10 @@ function Workspace() {
   } = useFinance();
   const { state: wealthState, setOnboardingCompleted } = useWealth();
   const [showSplash, setShowSplash] = useState(true);
+  const [splashMinDone, setSplashMinDone] = useState(false);
+  const [splashExiting, setSplashExiting] = useState(false);
+  const [splashStalled, setSplashStalled] = useState(false);
+  const [userSkippedSplash, setUserSkippedSplash] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [section, setSection] = useState<NavSection>('home');
   const [addOpen, setAddOpen] = useState(false);
@@ -64,33 +71,63 @@ function Workspace() {
   const [addInitialFundId, setAddInitialFundId] = useState('');
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [pendingEventTopic, setPendingEventTopic] = useState('');
+  const [appHidden, setAppHidden] = useState(false);
   const idleTimerRef = useRef<number | null>(null);
 
+  const activeUserId = profile?.userId || 'guest_demo_sandbox';
+  const [secPrefs, setSecPrefs] = useState<OpeningSecurityPrefs>(() => readSecurityPrefs(activeUserId));
+
+  useEffect(() => {
+    setSecPrefs(readSecurityPrefs(activeUserId));
+    const onPrefsChanged = () => setSecPrefs(readSecurityPrefs(activeUserId));
+    window.addEventListener('klabs-security-prefs-changed', onPrefsChanged);
+    return () => window.removeEventListener('klabs-security-prefs-changed', onPrefsChanged);
+  }, [activeUserId]);
+
   const hasPin = Boolean(profile?.pinHash);
+  const appReady = authMode !== 'loading' && !dataLoading;
 
   // Show interactive tutorial once for first-time users after splash/login/unlock
   useEffect(() => {
-    if (showSplash || authMode === 'loading' || dataLoading || authMode === 'signed_out') return;
+    if (showSplash || !appReady || authMode === 'signed_out') return;
     if (hasPin && !unlocked) return;
     if (!wealthState.onboardingCompleted) {
       setTutorialOpen(true);
     }
-  }, [showSplash, authMode, dataLoading, hasPin, unlocked, wealthState.onboardingCompleted]);
+  }, [showSplash, appReady, authMode, hasPin, unlocked, wealthState.onboardingCompleted]);
 
-  // Boot splash timer (~1.1s, tap to dismiss early)
+  // Minimum animation showcase duration (~3.1s once per app load)
   useEffect(() => {
-    const t = window.setTimeout(() => setShowSplash(false), 1100);
-    return () => window.clearTimeout(t);
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const minMs = prefersReduced ? 450 : 3100;
+    const t = window.setTimeout(() => setSplashMinDone(true), minMs);
+    const stallTimer = window.setTimeout(() => setSplashStalled(true), 8500);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(stallTimer);
+    };
   }, []);
 
-  // 2-minute inactivity auto-lock when a PIN is configured
+  // Transition into dashboard only once both app init AND splash showcase (or Skip) complete
+  useEffect(() => {
+    if (!showSplash || !appReady) return;
+    if (!splashMinDone && !userSkippedSplash) return;
+    setSplashExiting(true);
+    const t = window.setTimeout(() => setShowSplash(false), 380);
+    return () => window.clearTimeout(t);
+  }, [showSplash, appReady, splashMinDone, userSkippedSplash]);
+
+  // Configurable inactivity auto-lock + immediate lock on background when PIN is active
   useEffect(() => {
     if (!hasPin || !unlocked) return;
+    const timeoutMs = (secPrefs.idleTimeoutSeconds || 120) * 1000 || INACTIVITY_LOCK_MS;
     const resetTimer = () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = window.setTimeout(() => {
         setUnlocked(false);
-      }, INACTIVITY_LOCK_MS);
+      }, timeoutMs);
     };
     resetTimer();
     const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart'];
@@ -99,7 +136,32 @@ function Workspace() {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
-  }, [hasPin, unlocked]);
+  }, [hasPin, unlocked, secPrefs.idleTimeoutSeconds]);
+
+  // Privacy shield for Android Recent Apps switcher & lock on background resume
+  useEffect(() => {
+    const handleVisibility = () => {
+      const hidden = document.visibilityState === 'hidden';
+      setAppHidden(hidden);
+      if (hidden && hasPin && secPrefs.lockOnBackground) {
+        setUnlocked(false);
+      }
+    };
+    const handleBlur = () => {
+      if (secPrefs.privacyScreen) setAppHidden(true);
+    };
+    const handleFocus = () => {
+      setAppHidden(false);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [hasPin, secPrefs.lockOnBackground, secPrefs.privacyScreen]);
 
   const openAdd = (type: TransactionType = 'income', fundId = '') => {
     setAddInitialType(type);
@@ -108,14 +170,34 @@ function Workspace() {
   };
 
   if (showSplash) {
-    return <SplashScreen onSkip={() => setShowSplash(false)} />;
+    return (
+      <SplashScreen
+        ready={appReady}
+        exiting={splashExiting}
+        stalled={splashStalled && !appReady}
+        onSkip={() => {
+          setUserSkippedSplash(true);
+          if (appReady) {
+            setSplashExiting(true);
+            window.setTimeout(() => setShowSplash(false), 260);
+          }
+        }}
+        onRetry={() => window.location.reload()}
+        onGuestFallback={() => {
+          enterGuestMode();
+          setSplashStalled(false);
+          setUserSkippedSplash(true);
+          setShowSplash(false);
+        }}
+      />
+    );
   }
 
-  if (authMode === 'loading' || dataLoading) {
+  if (!appReady) {
     return (
-      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center gap-4 text-[#FFF3E6]">
+      <div className="min-h-[100dvh] bg-[#050805] flex flex-col items-center justify-center gap-4 text-[#FFF3E6]">
         <div className="w-10 h-10 rounded-full border-2 border-[#D4A017]/25 border-t-[#1FA34A] animate-spin" />
-        <p className="font-display text-2xl">Loading KAROMO LABS</p>
+        <p className="font-display text-2xl">Loading K Labs Tracker</p>
       </div>
     );
   }
@@ -155,6 +237,7 @@ function Workspace() {
   if (hasPin && !unlocked && profile?.pinHash) {
     return (
       <PinLockScreen
+        userId={activeUserId}
         userName={profile.displayName || 'Member'}
         biometricEnabled={Boolean(profile.biometricEnabled)}
         verifyPin={verifyLockOverridePin}
@@ -209,7 +292,7 @@ function Workspace() {
       case 'profiles':
         return <ProfilesView onOpenAppearance={() => setSection('appearance')} />;
       case 'security':
-        return <SecurityView />;
+        return <SecurityView onLockNow={() => setUnlocked(false)} />;
       case 'appearance':
         return <AppearanceView />;
       case 'settings':
@@ -292,6 +375,17 @@ function Workspace() {
 
   return (
     <AppShell active={section} onNavigate={setSection} onOpenAdd={() => openAdd('income')}>
+      <OfflineIndicator />
+      {appHidden && secPrefs.privacyScreen && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[60] bg-[#050805]/95 backdrop-blur-xl flex flex-col items-center justify-center gap-3 text-center p-6"
+        >
+          <img src={ASSETS.logo} alt="" className="w-16 h-16 rounded-2xl object-contain border border-[#D4A017]/50 bg-[#050805] p-1" />
+          <p className="font-display text-2xl font-semibold text-[#FFF3E6]">K Labs Tracker</p>
+          <p className="text-xs text-[#D4A017]">Privacy shield active</p>
+        </div>
+      )}
       {renderSection()}
       <QuickAddModal
         key={`${addOpen}_${addInitialType}_${addInitialFundId}`}

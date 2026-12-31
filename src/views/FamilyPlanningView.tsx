@@ -167,10 +167,10 @@ export function FamilyPlanningView() {
           </div>
           <div className="pt-2 border-t border-white/[0.08] space-y-2">
             <p className="text-xs text-[#FFF3E6]/70">Optional Member Access Record</p>
-            <div className="grid grid-cols-3 gap-2">
-              <input placeholder="Name" value={memberName} onChange={(e) => setMemberName(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-              <input placeholder="Relation" value={memberRel} onChange={(e) => setMemberRel(e.target.value)} className="min-h-[38px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
-              <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as FamilyRole)} className="min-h-[38px] px-2 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input placeholder="Name" value={memberName} onChange={(e) => setMemberName(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+              <input placeholder="Relation" value={memberRel} onChange={(e) => setMemberRel(e.target.value)} className="min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]" />
+              <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as FamilyRole)} className="min-h-[42px] px-2.5 rounded-xl bg-[#050505] border border-white/15 text-xs text-[#FFF3E6]">
                 <option value="viewer">Viewer</option>
                 <option value="editor">Editor</option>
               </select>

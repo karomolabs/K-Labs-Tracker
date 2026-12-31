@@ -1,13 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Eye,
+  Globe,
+  Heart,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Monitor,
   Moon,
   Palette,
   RotateCcw,
+  Search,
+  Shuffle,
   Sliders,
   Sparkles,
   Sun,
@@ -23,11 +28,20 @@ import {
   DEFAULT_APPEARANCE,
   THEME_PRESETS,
   compressImageFileToDataUrl,
+  getFallbackWallpaperSrc,
   getResolvedBackgroundUrl,
   getResolvedPalette,
   resolveEffectiveMode,
   type BackgroundCategory,
 } from '../lib/appearance';
+import {
+  ONLINE_WALLPAPER_CATEGORIES,
+  fetchOnlineWallpapers,
+  loadFavoriteWallpapers,
+  saveFavoriteWallpapers,
+  type FavoriteWallpaper,
+  type OnlineWallpaper,
+} from '../lib/wallpapers';
 import type {
   AnimationMode,
   AppearanceSettings,
@@ -38,14 +52,16 @@ import type {
 } from '../types/finance';
 import { Card, PageHeading, SafeImage } from '../components/ui/Primitives';
 
-type GalleryFilter = 'All' | 'None' | BackgroundCategory;
+type GalleryFilter = 'Online Explorer' | 'Favorites' | 'All Offline' | 'None' | BackgroundCategory;
 
 const GALLERY_FILTERS: GalleryFilter[] = [
-  'All',
+  'Online Explorer',
+  'Favorites',
   'Cities',
   'Architecture',
   'Nature & Mountains',
   'Abstract',
+  'All Offline',
   'Gradients',
   'Solids',
   'None',
@@ -63,6 +79,7 @@ function settingsEqual(a: AppearanceSettings, b: AppearanceSettings): boolean {
     a.backgroundKind === b.backgroundKind &&
     a.backgroundId === b.backgroundId &&
     a.customBackgroundDataUrl === b.customBackgroundDataUrl &&
+    a.remoteBackgroundUrl === b.remoteBackgroundUrl &&
     a.bgBrightness === b.bgBrightness &&
     a.bgBlur === b.bgBlur &&
     a.bgOverlay === b.bgOverlay
@@ -85,6 +102,106 @@ export function AppearanceView() {
   const [uploadError, setUploadError] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Online Wallpaper Explorer state (keyless Wikimedia Commons API)
+  const [onlineCategoryId, setOnlineCategoryId] = useState<string>(ONLINE_WALLPAPER_CATEGORIES[0].id);
+  const [onlineQueryInput, setOnlineQueryInput] = useState('');
+  const [activeOnlineQuery, setActiveOnlineQuery] = useState('');
+  const [onlineItems, setOnlineItems] = useState<OnlineWallpaper[]>([]);
+  const [onlineOffset, setOnlineOffset] = useState<number | null>(null);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineError, setOnlineError] = useState('');
+  const [onlineLoadedOnce, setOnlineLoadedOnce] = useState(false);
+  const [favorites, setFavorites] = useState<FavoriteWallpaper[]>(() => loadFavoriteWallpapers());
+  const onlineAbortRef = useRef<AbortController | null>(null);
+
+  const loadOnlineWallpapers = useCallback(
+    async (opts: { categoryId: string; query: string; offset: number; append: boolean }) => {
+      onlineAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      onlineAbortRef.current = ctrl;
+      setOnlineLoading(true);
+      setOnlineError('');
+      try {
+        const res = await fetchOnlineWallpapers({
+          categoryId: opts.categoryId,
+          query: opts.query,
+          offset: opts.offset,
+          limit: 16,
+          signal: ctrl.signal,
+        });
+        setOnlineItems((prev) => {
+          if (!opts.append) return res.items;
+          const seen = new Set(prev.map((x) => x.fullUrl));
+          return [...prev, ...res.items.filter((x) => !seen.has(x.fullUrl))];
+        });
+        setOnlineOffset(res.nextOffset);
+        setOnlineLoadedOnce(true);
+        if (res.items.length === 0 && !opts.append) {
+          setOnlineError('No wide-screen photos matched that search. Try a broader word like "sunset", "skyline", or "ocean".');
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        setOnlineError('Could not load online photos right now. You may be offline — all 16 bundled Offline HD wallpapers remain ready.');
+      } finally {
+        if (!ctrl.signal.aborted) {
+          setOnlineLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Lazy-fetch online wallpapers when user opens the Online Explorer tab
+  useEffect(() => {
+    if (galleryFilter === 'Online Explorer' && !onlineLoadedOnce && !onlineLoading) {
+      loadOnlineWallpapers({
+        categoryId: onlineCategoryId,
+        query: activeOnlineQuery,
+        offset: 0,
+        append: false,
+      });
+    }
+  }, [galleryFilter, onlineLoadedOnce, onlineLoading, onlineCategoryId, activeOnlineQuery, loadOnlineWallpapers]);
+
+  useEffect(() => {
+    return () => {
+      onlineAbortRef.current?.abort();
+    };
+  }, []);
+
+  const toggleFavorite = (fav: FavoriteWallpaper) => {
+    setFavorites((prev) => {
+      const exists = prev.some((x) => x.id === fav.id);
+      const next = exists ? prev.filter((x) => x.id !== fav.id) : [fav, ...prev];
+      saveFavoriteWallpapers(next);
+      return next;
+    });
+  };
+
+  const handleSurpriseMe = () => {
+    if (galleryFilter === 'Online Explorer' && onlineItems.length > 0) {
+      const pick = onlineItems[Math.floor(Math.random() * onlineItems.length)];
+      updateDraft({
+        backgroundKind: 'remote',
+        remoteBackgroundUrl: pick.fullUrl,
+        remoteBackgroundTitle: pick.title,
+        remoteBackgroundCredit: pick.credit,
+        bgOverlay: Math.min(draft.bgOverlay, 34),
+        cardStyle: 'glass',
+      });
+      return;
+    }
+    const localPhotos = BACKGROUND_GALLERY.filter((b) => b.kind === 'image');
+    const pool = localPhotos.filter((b) => b.id !== draft.backgroundId);
+    const pick = (pool.length ? pool : localPhotos)[Math.floor(Math.random() * (pool.length || localPhotos.length))];
+    updateDraft({
+      backgroundKind: 'image',
+      backgroundId: pick.id,
+      bgOverlay: Math.min(draft.bgOverlay, 34),
+      cardStyle: 'glass',
+    });
+  };
 
   // Sync draft when profile switches or external reset occurs
   useEffect(() => {
@@ -117,8 +234,8 @@ export function AppearanceView() {
   const previewBg = useMemo(() => getResolvedBackgroundUrl(draft), [draft]);
 
   const filteredGallery = useMemo(() => {
-    if (galleryFilter === 'All') return BACKGROUND_GALLERY;
-    if (galleryFilter === 'None') return [];
+    if (galleryFilter === 'All Offline') return BACKGROUND_GALLERY;
+    if (galleryFilter === 'None' || galleryFilter === 'Online Explorer' || galleryFilter === 'Favorites') return [];
     return BACKGROUND_GALLERY.filter((item) => item.category === galleryFilter);
   }, [galleryFilter]);
 
@@ -175,9 +292,28 @@ export function AppearanceView() {
       backgroundKind: 'none',
       backgroundId: 'city_nairobi',
       customBackgroundDataUrl: undefined,
+      remoteBackgroundUrl: undefined,
+      remoteBackgroundTitle: undefined,
+      remoteBackgroundCredit: undefined,
       bgBrightness: DEFAULT_APPEARANCE.bgBrightness,
       bgBlur: DEFAULT_APPEARANCE.bgBlur,
       bgOverlay: DEFAULT_APPEARANCE.bgOverlay,
+    });
+  };
+
+  const handleApplyVividPreset = () => {
+    updateDraft({
+      backgroundKind: draft.backgroundKind === 'none' ? 'image' : draft.backgroundKind,
+      backgroundId: draft.backgroundId || 'city_nairobi',
+      cardStyle: 'glass',
+      bgBrightness: 100,
+      bgBlur: 0,
+      bgOverlay: 28,
+    });
+    pushToast({
+      title: 'Vivid Glass preview active',
+      detail: 'Click Apply Changes to make your wallpaper shine across every screen.',
+      tone: 'info',
     });
   };
 
@@ -306,13 +442,18 @@ export function AppearanceView() {
             borderColor: activePalette.border,
           }}
         >
-          {hasPreviewBg && (previewBg.kind === 'image' || previewBg.kind === 'upload') && (
+          {hasPreviewBg && (previewBg.kind === 'image' || previewBg.kind === 'upload' || previewBg.kind === 'remote') && (
             <img
               src={previewBg.value}
               alt="Background preview"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                const fallback = getFallbackWallpaperSrc();
+                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+              }}
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               style={{
-                filter: `brightness(${draft.bgBrightness}%) blur(${draft.bgBlur}px)`,
+                filter: `brightness(${draft.bgBrightness}%) saturate(1.08) blur(${draft.bgBlur}px)`,
                 transform: draft.bgBlur > 0 ? 'scale(1.06)' : undefined,
               }}
             />
@@ -342,7 +483,19 @@ export function AppearanceView() {
               className="md:col-span-2 p-4 border"
               style={{
                 backgroundColor: `rgba(${activePalette.surfaceRgb}, ${
-                  draft.cardStyle === 'glass' ? (effectiveMode === 'light' ? 0.78 : 0.68) : hasPreviewBg ? 0.88 : 1
+                  draft.cardStyle === 'glass'
+                    ? hasPreviewBg
+                      ? effectiveMode === 'light'
+                        ? 0.62
+                        : 0.50
+                      : effectiveMode === 'light'
+                      ? 0.92
+                      : 0.88
+                    : hasPreviewBg
+                    ? effectiveMode === 'light'
+                      ? 0.82
+                      : 0.74
+                    : 1
                 })`,
                 borderColor: activePalette.border,
                 borderRadius: draft.corners === 'standard' ? '0.625rem' : '1rem',
@@ -417,7 +570,19 @@ export function AppearanceView() {
               className="p-4 border flex flex-col justify-between gap-3"
               style={{
                 backgroundColor: `rgba(${activePalette.surfaceRgb}, ${
-                  draft.cardStyle === 'glass' ? (effectiveMode === 'light' ? 0.78 : 0.68) : hasPreviewBg ? 0.88 : 1
+                  draft.cardStyle === 'glass'
+                    ? hasPreviewBg
+                      ? effectiveMode === 'light'
+                        ? 0.62
+                        : 0.50
+                      : effectiveMode === 'light'
+                      ? 0.92
+                      : 0.88
+                    : hasPreviewBg
+                    ? effectiveMode === 'light'
+                      ? 0.82
+                      : 0.74
+                    : 1
                 })`,
                 borderColor: activePalette.border,
                 borderRadius: draft.corners === 'standard' ? '0.625rem' : '1rem',
@@ -654,15 +819,15 @@ export function AppearanceView() {
         </div>
       </Card>
 
-      {/* 4. Background Gallery (9 Cities + Architecture + Nature + Abstract + Gradients + Solids + Upload) */}
+      {/* 4. Background Gallery (16 Offline HD + Live Online Explorer via Wikimedia Commons + Favorites + Upload) */}
       <Card className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#FFF3E6] flex items-center gap-2">
-              <ImageIcon className="w-5 h-5 text-[#D4A017]" /> Background Gallery
+              <ImageIcon className="w-5 h-5 text-[#D4A017]" /> Background Wallpaper Library
             </h2>
-            <p className="text-xs text-[#FFF3E6]/60">
-              All built-in city skylines, architecture, and landscapes are bundled locally so they load fast and work offline.
+            <p className="text-xs text-[#FFF3E6]/65 max-w-2xl">
+              16 built-in HD wallpapers work 100% offline inside your app. Open <strong className="text-[#E5BC4F]">Online Explorer</strong> to search thousands of freely-licensed scenic photographs live from Wikimedia Commons.
             </p>
           </div>
 
@@ -674,6 +839,20 @@ export function AppearanceView() {
               onChange={handleUploadPhoto}
               className="hidden"
             />
+            <button
+              type="button"
+              onClick={handleApplyVividPreset}
+              className="min-h-[38px] px-3.5 rounded-xl border border-[#D4A017]/50 bg-[#D4A017]/15 text-xs font-medium text-[#E5BC4F] hover:bg-[#D4A017]/25 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Vivid Glass
+            </button>
+            <button
+              type="button"
+              onClick={handleSurpriseMe}
+              className="min-h-[38px] px-3.5 rounded-xl border border-white/15 text-xs font-medium text-[#FFF3E6]/85 hover:bg-white/[0.06] flex items-center gap-1.5 cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5 text-[#D4A017]" /> Surprise Me
+            </button>
             <button
               type="button"
               disabled={uploadBusy}
@@ -688,7 +867,7 @@ export function AppearanceView() {
               onClick={handleResetBackground}
               className="min-h-[38px] px-3.5 rounded-xl border border-white/12 text-xs text-[#FFF3E6]/80 hover:bg-white/5 cursor-pointer"
             >
-              Clear Background
+              Clear
             </button>
           </div>
         </div>
@@ -697,6 +876,33 @@ export function AppearanceView() {
           <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-400/35 rounded-xl p-3">
             {uploadError}
           </p>
+        )}
+
+        {/* Active Remote Wallpaper Summary Banner */}
+        {draft.backgroundKind === 'remote' && draft.remoteBackgroundUrl && (
+          <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#D4A017]/35 bg-[#D4A017]/10">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={draft.remoteBackgroundUrl}
+                alt={draft.remoteBackgroundTitle || 'Selected online wallpaper'}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const fallback = getFallbackWallpaperSrc();
+                  if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                }}
+                className="w-16 h-10 rounded-lg object-cover border border-white/15 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#FFF3E6] truncate">
+                  {draft.remoteBackgroundTitle || 'Selected Online Wallpaper'}
+                </p>
+                <p className="text-[11px] text-[#FFF3E6]/65 truncate">
+                  Online HD · {draft.remoteBackgroundCredit || 'Wikimedia Commons'}
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-medium text-[#E5BC4F] shrink-0">Active</span>
+          </div>
         )}
 
         {/* Custom Uploaded Photo Preview Slot */}
@@ -736,7 +942,7 @@ export function AppearanceView() {
                     customBackgroundDataUrl: undefined,
                   })
                 }
-                className="min-w-[32px] min-h-[32px] rounded-lg border border-white/12 flex items-center justify-center text-[#FFF3E6]/60 hover:text-rose-300 cursor-pointer"
+                className="min-w-[38px] min-h-[38px] rounded-lg border border-white/12 flex items-center justify-center text-[#FFF3E6]/60 hover:text-rose-300 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -751,18 +957,276 @@ export function AppearanceView() {
               key={cat}
               type="button"
               onClick={() => setGalleryFilter(cat)}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 galleryFilter === cat
-                  ? 'border-[#D4A017] bg-[#D4A017]/15 text-[#D4A017]'
-                  : 'border-white/10 text-[#FFF3E6]/65 hover:text-white hover:bg-white/[0.04]'
+                  ? 'border-[#D4A017] bg-[#D4A017]/15 text-[#E5BC4F]'
+                  : 'border-white/10 text-[#FFF3E6]/70 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
-              {cat}
+              {cat === 'Online Explorer' && <Globe className="w-3.5 h-3.5" />}
+              {cat === 'Favorites' && <Heart className="w-3.5 h-3.5" />}
+              <span>
+                {cat === 'Favorites' && favorites.length > 0 ? `Favorites (${favorites.length})` : cat}
+              </span>
             </button>
           ))}
         </div>
 
-        {galleryFilter === 'None' ? (
+        {galleryFilter === 'Online Explorer' ? (
+          <div className="space-y-4">
+            {/* Online Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setActiveOnlineQuery(onlineQueryInput.trim());
+                loadOnlineWallpapers({
+                  categoryId: onlineCategoryId,
+                  query: onlineQueryInput.trim(),
+                  offset: 0,
+                  append: false,
+                });
+              }}
+              className="flex gap-2"
+            >
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-[#FFF3E6]/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={onlineQueryInput}
+                  onChange={(e) => setOnlineQueryInput(e.target.value)}
+                  placeholder="Search millions of real HD photos: aurora, Nairobi, ocean, supercar, mountains..."
+                  className="w-full min-h-[42px] pl-10 pr-3 rounded-xl border border-white/15 bg-white/[0.04] text-xs sm:text-sm text-[#FFF3E6] placeholder:text-[#FFF3E6]/40"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={onlineLoading}
+                className="min-h-[42px] px-5 rounded-xl gold-cta text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                Search
+              </button>
+            </form>
+
+            {/* 14 Rich Online Mood Categories */}
+            <div className="flex overflow-x-auto gap-1.5 pb-1">
+              {ONLINE_WALLPAPER_CATEGORIES.map((cat) => {
+                const active = !activeOnlineQuery && onlineCategoryId === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setOnlineCategoryId(cat.id);
+                      setOnlineQueryInput('');
+                      setActiveOnlineQuery('');
+                      loadOnlineWallpapers({
+                        categoryId: cat.id,
+                        query: '',
+                        offset: 0,
+                        append: false,
+                      });
+                    }}
+                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'border-[#1FA34A]/65 bg-[#0B6B3A]/30 text-[#FFF3E6]'
+                        : 'border-white/10 text-[#FFF3E6]/65 hover:text-white hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {onlineError && (
+              <div className="p-4 rounded-xl border border-amber-400/35 bg-amber-500/10 text-xs text-amber-200">
+                {onlineError}
+              </div>
+            )}
+
+            {onlineLoading && onlineItems.length === 0 ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[#FFF3E6]/65">
+                <Loader2 className="w-6 h-6 animate-spin text-[#D4A017]" />
+                Searching live freely-licensed HD photography...
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {onlineItems.map((item) => {
+                    const selected =
+                      draft.backgroundKind === 'remote' && draft.remoteBackgroundUrl === item.fullUrl;
+                    const isFav = favorites.some((f) => f.id === item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`group rounded-xl overflow-hidden border transition-all ${
+                          selected
+                            ? 'border-[#D4A017] ring-1 ring-[#D4A017]/50'
+                            : 'border-white/10 hover:border-white/30'
+                        }`}
+                      >
+                        <div className="relative aspect-[16/10] bg-black/35 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDraft({
+                                backgroundKind: 'remote',
+                                remoteBackgroundUrl: item.fullUrl,
+                                remoteBackgroundTitle: item.title,
+                                remoteBackgroundCredit: item.credit,
+                                cardStyle: 'glass',
+                                bgOverlay: draft.bgOverlay > 45 ? 32 : draft.bgOverlay,
+                              })
+                            }
+                            className="w-full h-full block cursor-pointer"
+                            aria-label={`Preview ${item.title}`}
+                          >
+                            <img
+                              src={item.thumbUrl}
+                              alt={item.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
+                            onClick={() =>
+                              toggleFavorite({
+                                id: item.id,
+                                kind: 'remote',
+                                label: item.title,
+                                src: item.fullUrl,
+                                thumbUrl: item.thumbUrl,
+                                credit: item.credit,
+                                category: item.category,
+                              })
+                            }
+                            className={`absolute top-2 left-2 w-7 h-7 rounded-full flex items-center justify-center border cursor-pointer transition-colors ${
+                              isFav
+                                ? 'bg-rose-600/90 border-rose-400 text-white'
+                                : 'bg-black/55 border-white/20 text-white/80 hover:text-white'
+                            }`}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                          </button>
+                          {selected && (
+                            <span className="absolute top-2 right-2 w-6 h-6 rounded-full gold-cta flex items-center justify-center shadow pointer-events-none">
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-2.5 bg-white/[0.03]">
+                          <p className="text-xs font-medium text-[#FFF3E6] truncate">{item.title}</p>
+                          <p className="text-[10px] text-[#FFF3E6]/55 truncate">
+                            Online HD · {item.width}×{item.height}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {onlineOffset !== null && (
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2">
+                    <p className="text-[11px] text-[#FFF3E6]/50">
+                      Source: Wikimedia Commons (freely-licensed photography) · Loaded {onlineItems.length} photos
+                    </p>
+                    <button
+                      type="button"
+                      disabled={onlineLoading}
+                      onClick={() =>
+                        loadOnlineWallpapers({
+                          categoryId: onlineCategoryId,
+                          query: activeOnlineQuery,
+                          offset: onlineOffset,
+                          append: true,
+                        })
+                      }
+                      className="min-h-[40px] px-5 rounded-xl border border-[#D4A017]/50 bg-[#D4A017]/15 text-xs font-semibold text-[#E5BC4F] hover:bg-[#D4A017]/25 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {onlineLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Load More Photos
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : galleryFilter === 'Favorites' ? (
+          favorites.length === 0 ? (
+            <div className="p-8 rounded-xl border border-white/10 bg-white/[0.02] text-center space-y-2">
+              <Heart className="w-7 h-7 text-[#D4A017] mx-auto" />
+              <p className="text-sm font-medium text-[#FFF3E6]">No favorite wallpapers saved yet</p>
+              <p className="text-xs text-[#FFF3E6]/60 max-w-md mx-auto">
+                Tap the heart icon on any Offline HD photo or Online Explorer wallpaper to bookmark it here for quick switching.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {favorites.map((fav) => {
+                const selected =
+                  fav.kind === 'remote'
+                    ? draft.backgroundKind === 'remote' && draft.remoteBackgroundUrl === fav.src
+                    : draft.backgroundKind === 'image' && draft.backgroundId === fav.id;
+                return (
+                  <div
+                    key={fav.id}
+                    className={`group rounded-xl overflow-hidden border transition-all ${
+                      selected
+                        ? 'border-[#D4A017] ring-1 ring-[#D4A017]/50'
+                        : 'border-white/10 hover:border-white/30'
+                    }`}
+                  >
+                    <div className="relative aspect-[16/10] bg-black/30 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fav.kind === 'remote'
+                            ? updateDraft({
+                                backgroundKind: 'remote',
+                                remoteBackgroundUrl: fav.src,
+                                remoteBackgroundTitle: fav.label,
+                                remoteBackgroundCredit: fav.credit,
+                              })
+                            : updateDraft({ backgroundKind: 'image', backgroundId: fav.id })
+                        }
+                        className="w-full h-full block cursor-pointer"
+                      >
+                        <img
+                          src={fav.thumbUrl}
+                          alt={fav.label}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Remove favorite"
+                        onClick={() => toggleFavorite(fav)}
+                        className="absolute top-2 left-2 w-7 h-7 rounded-full bg-rose-600/90 border border-rose-400 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Heart className="w-3.5 h-3.5 fill-current" />
+                      </button>
+                      {selected && (
+                        <span className="absolute top-2 right-2 w-6 h-6 rounded-full gold-cta flex items-center justify-center shadow pointer-events-none">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5 bg-white/[0.03]">
+                      <p className="text-xs font-medium text-[#FFF3E6] truncate">{fav.label}</p>
+                      <p className="text-[10px] text-[#FFF3E6]/55 truncate">
+                        {fav.kind === 'remote' ? 'Online HD' : 'Offline HD'} · {fav.category}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : galleryFilter === 'None' ? (
           <div className="p-6 rounded-xl border border-white/10 bg-[#050505]/30 text-center space-y-2">
             <p className="text-sm font-medium text-[#FFF3E6]">Solid Theme Surface (No Photo Background)</p>
             <p className="text-xs text-[#FFF3E6]/60">
@@ -785,44 +1249,79 @@ export function AppearanceView() {
             {filteredGallery.map((bg) => {
               const selected =
                 draft.backgroundKind === bg.kind && draft.backgroundId === bg.id;
+              const isFav = favorites.some((f) => f.id === bg.id);
               return (
-                <button
+                <div
                   key={bg.id}
-                  type="button"
-                  onClick={() =>
-                    updateDraft({
-                      backgroundKind: bg.kind,
-                      backgroundId: bg.id,
-                    })
-                  }
-                  className={`group rounded-xl overflow-hidden border text-left cursor-pointer transition-all ${
+                  className={`group rounded-xl overflow-hidden border text-left transition-all ${
                     selected
                       ? 'border-[#D4A017] ring-1 ring-[#D4A017]/50'
                       : 'border-white/10 hover:border-white/30'
                   }`}
                 >
                   <div className="relative aspect-[16/10] bg-black/30 overflow-hidden">
-                    {bg.kind === 'image' ? (
-                      <img
-                        src={bg.src}
-                        alt={bg.label}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="w-full h-full" style={{ background: bg.src }} />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDraft({
+                          backgroundKind: bg.kind,
+                          backgroundId: bg.id,
+                          cardStyle: bg.kind === 'image' ? 'glass' : draft.cardStyle,
+                          bgOverlay: bg.kind === 'image' && draft.bgOverlay > 48 ? 30 : draft.bgOverlay,
+                        })
+                      }
+                      className="w-full h-full block cursor-pointer"
+                      aria-label={`Preview ${bg.label}`}
+                    >
+                      {bg.kind === 'image' ? (
+                        <img
+                          src={bg.src}
+                          alt={bg.label}
+                          loading="lazy"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="w-full h-full" style={{ background: bg.src }} />
+                      )}
+                    </button>
+                    {bg.kind === 'image' && (
+                      <button
+                        type="button"
+                        aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
+                        onClick={() =>
+                          toggleFavorite({
+                            id: bg.id,
+                            kind: 'image',
+                            label: bg.label,
+                            src: bg.src,
+                            thumbUrl: bg.src,
+                            credit: bg.credit,
+                            category: bg.category,
+                          })
+                        }
+                        className={`absolute top-2 left-2 w-7 h-7 rounded-full flex items-center justify-center border cursor-pointer transition-colors ${
+                          isFav
+                            ? 'bg-rose-600/90 border-rose-400 text-white'
+                            : 'bg-black/50 border-white/20 text-white/80 hover:text-white'
+                        }`}
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                      </button>
                     )}
                     {selected && (
-                      <span className="absolute top-2 right-2 w-6 h-6 rounded-full gold-cta flex items-center justify-center shadow">
+                      <span className="absolute top-2 right-2 w-6 h-6 rounded-full gold-cta flex items-center justify-center shadow pointer-events-none">
                         <Check className="w-3.5 h-3.5" />
                       </span>
                     )}
                   </div>
-                  <div className="p-2.5 bg-[#0C0F0D]">
+                  <div className="p-2.5 bg-white/[0.03]">
                     <p className="text-xs font-medium text-[#FFF3E6] truncate">{bg.label}</p>
-                    <p className="text-[10px] text-[#FFF3E6]/50 truncate">{bg.category}</p>
+                    <p className="text-[10px] text-[#FFF3E6]/55 truncate">
+                      {bg.kind === 'image' ? 'Offline HD · ' : ''}
+                      {bg.category}
+                    </p>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -830,13 +1329,18 @@ export function AppearanceView() {
 
         {/* Background Adjustment Sliders */}
         <div className="pt-4 border-t border-white/[0.08] space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[#FFF3E6] flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[#D4A017]" /> Background Adjustments
             </h3>
-            {draft.backgroundKind !== 'none' && draft.bgOverlay < 35 && (
+            {draft.backgroundKind !== 'none' && draft.bgOverlay > 55 && (
+              <span className="text-[11px] text-[#E5BC4F]">
+                Tip: Lower overlay tint to 20%–35% to make your wallpaper stand out vividly.
+              </span>
+            )}
+            {draft.backgroundKind !== 'none' && draft.bgOverlay < 15 && (
               <span className="text-[11px] text-amber-300">
-                Tip: Raise overlay tint above 35% for best number readability.
+                Tip: Keeping overlay around 20%–35% balances vivid photos with crisp text contrast.
               </span>
             )}
           </div>
@@ -1048,7 +1552,7 @@ export function AppearanceView() {
             Reset Appearance to Default
           </h3>
           <p className="text-xs text-[#FFF3E6]/60">
-            Restores KAROMO LABS Midnight Elite (Dark Mode), clean solid surfaces, and standard spacing. Your financial data is never affected.
+            Restores KAROMO LABS Midnight Elite (Dark Mode) with Nairobi Skyline wallpaper, frosted glass cards, and standard spacing. Your financial data is never affected.
           </p>
         </div>
 

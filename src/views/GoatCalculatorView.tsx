@@ -635,7 +635,7 @@ export function GoatCalculatorView() {
               Deposit Amount per Period ({displayCurrency})
               <input type="number" value={rdAmount} onChange={(e) => setRdAmount(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]" />
             </label>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-xs text-[#FFF3E6]/70">
                 Rate (%)
                 <input type="number" step="0.1" value={rdRate} onChange={(e) => setRdRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]" />
@@ -722,7 +722,7 @@ export function GoatCalculatorView() {
               Loan Principal ({displayCurrency})
               <input type="number" value={loanPrincipal} onChange={(e) => setLoanPrincipal(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]" />
             </label>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-xs text-[#FFF3E6]/70">
                 Rate p.a. (%)
                 <input type="number" step="0.1" value={loanRate} onChange={(e) => setLoanRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]" />

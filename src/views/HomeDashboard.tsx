@@ -35,6 +35,7 @@ import { useWealth } from '../context/WealthContext';
 import { ASSETS } from '../lib/demoData';
 import { LEARNING_LEVELS } from '../lib/glossary';
 import { formatMoney, formatShortDate } from '../lib/currency';
+import { apiUrl } from '../lib/runtime';
 import type { DashboardSectionPrefs, NavSection, NewsArticle, ReportingPeriod, TransactionType } from '../types/finance';
 import { Card, EmptyState, ModalSheet, ProgressRing, SafeImage, WealthBar } from '../components/ui/Primitives';
 import { UserAvatarCircle } from '../components/AppShell';
@@ -85,7 +86,7 @@ export function HomeDashboard({ onNavigate, onOpenAdd }: Props) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/news?limit=4')
+    fetch(apiUrl('/api/news?limit=4'))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('offline'))))
       .then((d: { articles?: NewsArticle[]; mode?: 'live' | 'cached' | 'unavailable' }) => {
         if (!alive) return;

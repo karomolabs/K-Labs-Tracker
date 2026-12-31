@@ -103,15 +103,15 @@ export function FutureSimulatorView() {
               <input type="number" step="0.1" value={annualInflationPct} onChange={(e) => setAnnualInflationPct(Math.max(0, Number(e.target.value) || 0))} className="mt-1 w-full min-h-[40px] px-3 rounded-xl bg-[#050505] border border-white/15 text-sm font-mono-num text-[#FFF3E6]" />
             </label>
           </div>
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.08]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-white/[0.08]">
             <label className="text-[11px] text-[#FFF3E6]/65">Conserv %
-              <input type="number" step="0.5" value={conservativeRate} onChange={(e) => setConservativeRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[38px] px-2 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
+              <input type="number" step="0.5" value={conservativeRate} onChange={(e) => setConservativeRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-2.5 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
             </label>
             <label className="text-[11px] text-[#FFF3E6]/65">Moderate %
-              <input type="number" step="0.5" value={moderateRate} onChange={(e) => setModerateRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[38px] px-2 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
+              <input type="number" step="0.5" value={moderateRate} onChange={(e) => setModerateRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-2.5 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
             </label>
             <label className="text-[11px] text-[#FFF3E6]/65">Optimistic %
-              <input type="number" step="0.5" value={optimisticRate} onChange={(e) => setOptimisticRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[38px] px-2 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
+              <input type="number" step="0.5" value={optimisticRate} onChange={(e) => setOptimisticRate(Number(e.target.value) || 0)} className="mt-1 w-full min-h-[42px] px-2.5 rounded-lg bg-[#050505] border border-white/15 text-xs font-mono-num text-[#FFF3E6]" />
             </label>
           </div>
         </Card>

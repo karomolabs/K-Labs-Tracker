@@ -3,17 +3,20 @@ import {
   createUserWithEmailAndPassword,
   deleteUser,
   EmailAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updatePassword,
   updateProfile as updateFirebaseProfile,
   type User,
 } from 'firebase/auth';
+import { isEmbeddedAndroidWebView } from '../lib/runtime';
 import {
   collection,
   deleteDoc,
@@ -96,7 +99,7 @@ interface FinanceContextValue {
   // Actions
   setPeriod: (p: ReportingPeriod) => void;
   setHideBalances: (v: boolean) => void;
-  setAvatar: (dataUrl: string | null) => void;
+  setAvatar: (dataUrl: string | null) => { ok: boolean; error?: string };
   addCustomCategory: (kind: keyof CustomCategoriesMap, name: string) => void;
   enterGuestMode: () => void;
   signInWithGoogle: () => Promise<void>;
@@ -105,8 +108,9 @@ interface FinanceContextValue {
     email: string;
     phone?: string;
     password: string;
-  }) => Promise<{ ok: boolean; message: string }>;
-  loginWithEmailPassword: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
+  }) => Promise<{ ok: boolean; message: string; code?: string }>;
+  loginWithEmailPassword: (email: string, password: string) => Promise<{ ok: boolean; message: string; code?: string }>;
+  resendVerificationEmail: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
   changeUserPassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; message: string }>;
   deleteUserAccount: (currentPassword?: string) => Promise<{ ok: boolean; message: string }>;
@@ -232,7 +236,7 @@ function sortTransactionsDesc(list: Transaction[]): Transaction[] {
 function normalizeAuthError(err: unknown): string {
   const code = (err as { code?: string })?.code || '';
   if (code === 'auth/operation-not-allowed') {
-    return 'Email/Password sign-in is not yet enabled in Firebase Console. Enable it under Authentication → Sign-in method, or use Google Sign-In.';
+    return 'Email/Password sign-in is disabled in Firebase Console for project gen-lang-client-0605949117. Enable it under Authentication → Sign-in method → Email/Password, or use Google Sign-In.';
   }
   if (code === 'auth/email-already-in-use') {
     return 'An account with this email already exists. Try signing in instead.';
@@ -251,6 +255,24 @@ function normalizeAuthError(err: unknown): string {
   }
   if (code === 'auth/requires-recent-login') {
     return 'For security, please sign out and sign back in before completing this action.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google sign-in window was closed before completing sign-in.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This app domain is not yet authorized in Firebase Console (Authentication → Settings → Authorized domains).';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error. Please check your internet connection and try again.';
+  }
+  if (code === 'auth/invalid-api-key' || code === 'auth/app-not-authorized') {
+    return 'Firebase configuration error. Check the Firebase project settings for this app.';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported') {
+    return 'Google popup sign-in is not supported in this APK WebView environment. Please use Email/Password sign-in, Chrome/PWA install, or a TWA wrapper.';
   }
   return err instanceof Error ? err.message : 'Authentication request could not be completed.';
 }
@@ -318,8 +340,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setAvatar = useCallback(
-    (dataUrl: string | null) => {
-      setAvatarDataUrl(dataUrl);
+    (dataUrl: string | null): { ok: boolean; error?: string } => {
       try {
         if (dataUrl) {
           localStorage.setItem(`${AVATAR_KEY_PREFIX}${activeUid}`, dataUrl);
@@ -327,13 +348,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           localStorage.removeItem(`${AVATAR_KEY_PREFIX}${activeUid}`);
         }
       } catch {
-        // ignore storage quota errors
+        const msg =
+          'Could not save your profile photo because device storage is full or blocked. Try a smaller image.';
+        pushToast({
+          title: 'Photo not saved',
+          detail: msg,
+          tone: 'error',
+        });
+        return { ok: false, error: msg };
       }
+      setAvatarDataUrl(dataUrl);
       pushToast({
         title: dataUrl ? 'Profile photo updated' : 'Profile photo removed',
         detail: dataUrl ? 'Saved privately on this device.' : 'Showing your circular initial badge.',
         tone: 'success',
       });
+      return { ok: true };
     },
     [activeUid, pushToast]
   );
@@ -393,8 +423,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         if (parsed?.profile?.userId === GUEST_USER_ID) {
           const demoFallback = buildGuestDemoState();
           setProfile({
-            memberSince: '2025',
             ...parsed.profile,
+            memberSince:
+              !parsed.profile.memberSince || parsed.profile.memberSince === '2025'
+                ? '2026'
+                : parsed.profile.memberSince,
           });
           setFunds(parsed.funds || []);
           setTransactions(sortTransactionsDesc(parsed.transactions || []));
@@ -414,7 +447,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       // fall back to fresh guest state
     }
     const demo = buildGuestDemoState();
-    setProfile({ memberSince: '2025', ...demo.profile });
+    setProfile({ memberSince: '2026', ...demo.profile });
     setFunds(demo.funds);
     setTransactions(sortTransactionsDesc(demo.transactions));
     setInvestments(demo.investments);
@@ -525,12 +558,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const profileRef = doc(db, 'users', uid);
       let profileSnap = await getDoc(profileRef);
 
+      let pendingPhone = '';
+      try {
+        pendingPhone = localStorage.getItem(`karomo_labs_pending_phone_${uid}`) || '';
+      } catch {
+        pendingPhone = '';
+      }
+
       if (!profileSnap.exists()) {
         const newProfile: UserProfile = {
           userId: uid,
           displayName: (user.displayName || 'KAROMO LABS Member').slice(0, 100),
           email: (user.email || '').slice(0, 180),
-          phone: '',
+          phone: pendingPhone.slice(0, 40),
           location: '',
           occupation: '',
           bio: '',
@@ -550,6 +590,24 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        if (pendingPhone) {
+          try {
+            localStorage.removeItem(`karomo_labs_pending_phone_${uid}`);
+          } catch {
+            // ignore
+          }
+        }
+        profileSnap = await getDoc(profileRef);
+      } else if (pendingPhone && !(profileSnap.data() as UserProfile).phone) {
+        await updateDoc(profileRef, {
+          phone: pendingPhone.slice(0, 40),
+          updatedAt: serverTimestamp(),
+        });
+        try {
+          localStorage.removeItem(`karomo_labs_pending_phone_${uid}`);
+        } catch {
+          // ignore
+        }
         profileSnap = await getDoc(profileRef);
       }
 
@@ -602,9 +660,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Boot connection check and auth listener
+  // Boot connection check, live online/offline tracking, and auth listener
   useEffect(() => {
-    testConnection().then(setDbOnline);
+    const syncOnline = () => {
+      if (!navigator.onLine) {
+        setDbOnline(false);
+      } else {
+        testConnection().then(setDbOnline).catch(() => setDbOnline(false));
+      }
+    };
+    syncOnline();
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         if (!user.emailVerified) {
@@ -622,7 +690,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           await loadAuthenticatedUserData(user);
         } catch (err) {
           console.error(err);
-          setAuthMode('signed_out');
+          const msg = err instanceof Error ? err.message.toLowerCase() : '';
+          const looksOffline =
+            !navigator.onLine || msg.includes('offline') || msg.includes('unavailable');
+          if (looksOffline) {
+            pushToast({
+              title: 'Offline — showing saved data',
+              detail:
+                'Could not reach Firebase right now. Your cached records remain available or you can continue in Guest mode.',
+              tone: 'warning',
+            });
+            setAuthMode('authenticated');
+          } else {
+            setAuthMode('signed_out');
+          }
         }
       } else {
         setFirebaseUser(null);
@@ -630,10 +711,43 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         loadGuestState();
       }
     });
-    return unsubscribe;
+
+    // Finish any redirect-based Google sign-in started on Android WebView / mobile browsers
+    getRedirectResult(auth)
+      .then((cred) => {
+        if (cred?.user && cred.user.emailVerified) {
+          pushToast({
+            title: `Welcome, ${cred.user.displayName || 'Member'}`,
+            detail: 'Signed in to your private K Labs Tracker workspace.',
+            tone: 'success',
+          });
+        }
+      })
+      .catch((err) => {
+        const code = (err as { code?: string })?.code;
+        if (code && code !== 'auth/no-current-user') {
+          pushToast({ title: 'Could not complete sign-in', detail: normalizeAuthError(err), tone: 'error' });
+        }
+      });
+
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+      unsubscribe();
+    };
   }, [loadAuthenticatedUserData, loadGuestState, pushToast]);
 
   const signInWithGoogle = useCallback(async () => {
+    // Inside Android WebView APKs, popup windows often fail; try redirect flow cleanly
+    if (isEmbeddedAndroidWebView()) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (err) {
+        pushToast({ title: 'Use Email/Password in APK WebView', detail: normalizeAuthError(err), tone: 'error' });
+      }
+      return;
+    }
+
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (!cred.user.emailVerified) {
@@ -651,12 +765,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         tone: 'success',
       });
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          pushToast({ title: 'Could not sign in', detail: normalizeAuthError(redirErr), tone: 'error' });
+          return;
+        }
+      }
       pushToast({ title: 'Could not sign in', detail: normalizeAuthError(err), tone: 'error' });
     }
   }, [pushToast]);
 
   const registerWithEmailPassword = useCallback(
-    async (input: { displayName: string; email: string; phone?: string; password: string }): Promise<{ ok: boolean; message: string }> => {
+    async (input: { displayName: string; email: string; phone?: string; password: string }): Promise<{ ok: boolean; message: string; code?: string }> => {
       const cleanEmail = input.email.trim().toLowerCase();
       const cleanName = input.displayName.trim().slice(0, 100);
       if (!cleanEmail.includes('@')) {
@@ -693,14 +817,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           message: `Account created for ${cleanEmail}. We sent a verification link — confirm it, then sign in to access cloud sync.`,
         };
       } catch (err) {
-        return { ok: false, message: normalizeAuthError(err) };
+        return {
+          ok: false,
+          message: normalizeAuthError(err),
+          code: (err as { code?: string })?.code,
+        };
       }
     },
     [pushToast]
   );
 
   const loginWithEmailPassword = useCallback(
-    async (emailOrPhone: string, password: string): Promise<{ ok: boolean; message: string }> => {
+    async (
+      emailOrPhone: string,
+      password: string
+    ): Promise<{ ok: boolean; message: string; code?: string }> => {
       const clean = emailOrPhone.trim();
       if (!clean.includes('@')) {
         return {
@@ -719,6 +850,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           await signOut(auth);
           return {
             ok: false,
+            code: 'auth/email-not-verified',
             message: 'Please verify your email address first. A verification link has been sent to your inbox.',
           };
         }
@@ -729,10 +861,35 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         });
         return { ok: true, message: 'Signed in successfully.' };
       } catch (err) {
-        return { ok: false, message: normalizeAuthError(err) };
+        return {
+          ok: false,
+          message: normalizeAuthError(err),
+          code: (err as { code?: string })?.code,
+        };
       }
     },
     [pushToast]
+  );
+
+  const resendVerificationEmail = useCallback(
+    async (email: string, password: string): Promise<{ ok: boolean; message: string }> => {
+      const clean = email.trim().toLowerCase();
+      if (!clean.includes('@') || !password) {
+        return { ok: false, message: 'Enter your registered email and password first so we can resend the link.' };
+      }
+      try {
+        const cred = await signInWithEmailAndPassword(auth, clean, password);
+        if (cred.user.emailVerified) {
+          return { ok: true, message: 'Your email is already verified! You are now signed in.' };
+        }
+        await sendEmailVerification(cred.user);
+        await signOut(auth);
+        return { ok: true, message: `Fresh verification email sent to ${clean}. Check your inbox and spam folder.` };
+      } catch (err) {
+        return { ok: false, message: normalizeAuthError(err) };
+      }
+    },
+    []
   );
 
   const sendPasswordReset = useCallback(async (email: string): Promise<{ ok: boolean; message: string }> => {
@@ -1942,6 +2099,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     signInWithGoogle,
     registerWithEmailPassword,
     loginWithEmailPassword,
+    resendVerificationEmail,
     sendPasswordReset,
     changeUserPassword,
     deleteUserAccount,

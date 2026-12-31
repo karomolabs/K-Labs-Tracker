@@ -151,7 +151,7 @@ export function LeverageRetirementView({ initialTab = 'retirement' }: { initialT
             </Card>
 
             <Card accent="gold" className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                 <div className="p-2.5 rounded-xl bg-white/[0.03]">
                   <p className="text-[10px] text-[#FFF3E6]/55">Total Position</p>
                   <p className="font-mono-num text-sm font-semibold text-[#FFF3E6]">{fmt(lev.totalAssetValue)}</p>

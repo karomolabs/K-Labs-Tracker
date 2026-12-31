@@ -56,7 +56,7 @@ export function AboutView() {
         />
         <div className="text-center sm:text-left space-y-2">
           <p className="text-xs font-semibold tracking-[0.2em] text-[#D4A017]">
-            EST. 2025 · VERSION 2.0.0
+            EST. 2026 · VERSION 2.0.0
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
             KAROMO LABS

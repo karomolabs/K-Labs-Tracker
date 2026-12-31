@@ -601,14 +601,14 @@ export function ReportsView() {
             <p className="text-xs text-[#FFF3E6]/60">
               Projection only — illustrates monthly compounding and is not counted in your actual balances.
             </p>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <label className="block">
                 <span className="text-[11px] text-[#FFF3E6]/60 block mb-1">Principal</span>
                 <input
                   type="number"
                   value={principal}
                   onChange={(e) => setPrincipal(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
               <label className="block">
@@ -618,7 +618,7 @@ export function ReportsView() {
                   step="0.5"
                   value={annualRate}
                   onChange={(e) => setAnnualRate(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
               <label className="block">
@@ -629,7 +629,7 @@ export function ReportsView() {
                   max="40"
                   value={years}
                   onChange={(e) => setYears(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
             </div>
@@ -654,14 +654,14 @@ export function ReportsView() {
             <p className="text-xs text-[#FFF3E6]/60">
               Estimate reducing-balance monthly repayments before borrowing.
             </p>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <label className="block">
                 <span className="text-[11px] text-[#FFF3E6]/60 block mb-1">Loan Amount</span>
                 <input
                   type="number"
                   value={loanAmount}
                   onChange={(e) => setLoanAmount(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
               <label className="block">
@@ -671,7 +671,7 @@ export function ReportsView() {
                   step="0.5"
                   value={loanRate}
                   onChange={(e) => setLoanRate(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
               <label className="block">
@@ -682,7 +682,7 @@ export function ReportsView() {
                   max="360"
                   value={loanMonths}
                   onChange={(e) => setLoanMonths(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
+                  className="w-full h-11 px-2.5 rounded-lg bg-[#050505] border border-white/15 font-mono-num text-xs text-white"
                 />
               </label>
             </div>

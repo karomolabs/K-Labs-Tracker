@@ -10,13 +10,20 @@ import type {
   UserProfile,
 } from '../types/finance';
 
+import karomoOfficialEmblem from '../assets/images/karomo_official_emblem.png';
+import karomoOfficialEmblemTransparent from '../assets/images/karomo_official_emblem_transparent.png';
+import heroDianiTravel from '../assets/images/hero_diani_travel_1798633572249.jpg';
+import heroDreamHouse from '../assets/images/hero_dream_house_1798633573000.jpg';
+import heroWealthBanner from '../assets/images/hero_wealth_banner_1798633572604.jpg';
+
 export const GUEST_USER_ID = 'guest_demo_sandbox';
 
 export const ASSETS = {
-  logo: '/src/assets/images/klabs_logo_mark_1798633571190.jpg',
-  diani: '/src/assets/images/hero_diani_travel_1798633572249.jpg',
-  house: '/src/assets/images/hero_dream_house_1798633573000.jpg',
-  banner: '/src/assets/images/hero_wealth_banner_1798633572604.jpg',
+  logo: karomoOfficialEmblem,
+  logoTransparent: karomoOfficialEmblemTransparent,
+  diani: heroDianiTravel,
+  house: heroDreamHouse,
+  banner: heroWealthBanner,
 };
 
 export const INCOME_CATEGORIES = [

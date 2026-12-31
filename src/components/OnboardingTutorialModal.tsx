@@ -62,7 +62,7 @@ export function OnboardingTutorialModal({ open, onFinish, onSkip }: Props) {
       ),
       demoLabel: 'INVEST. GROW. LEAD.',
       demoBody: (
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
           <div className="p-2.5 rounded-xl bg-[#0B6B3A]/20 border border-[#1FA34A]/30">
             <p className="text-xs font-semibold text-[#1FA34A]">Track</p>
             <p className="text-[10px] text-[#FFF3E6]/65 mt-0.5">Every shilling clearly</p>
@@ -123,7 +123,7 @@ export function OnboardingTutorialModal({ open, onFinish, onSkip }: Props) {
             className="w-full accent-[#1FA34A]"
             aria-label="Sample income slider"
           />
-          <div className="grid grid-cols-4 gap-1.5 text-center text-[10px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center text-[10px]">
             <div className="p-2 rounded-lg bg-white/[0.04]">
               <p className="text-[#FFF3E6]/60">70% Living</p>
               <p className="font-mono-num text-[#FFF3E6] font-semibold">{Math.round(sampleIncome * 0.7).toLocaleString()}</p>
@@ -365,7 +365,7 @@ export function OnboardingTutorialModal({ open, onFinish, onSkip }: Props) {
       aria-modal="true"
       aria-label="First-time interactive tutorial"
     >
-      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0C0F0D] gold-border shadow-2xl p-5 sm:p-6 space-y-4 klabs-fade-in">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#0C0F0D] gold-border shadow-2xl p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 klabs-fade-in">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-semibold tracking-[0.16em] text-[#D4A017] uppercase">

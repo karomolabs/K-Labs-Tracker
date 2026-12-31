@@ -4,6 +4,7 @@ import { useFinance } from '../context/FinanceContext';
 import { useWealth } from '../context/WealthContext';
 import { formatMoney } from '../lib/currency';
 import { calculateInvestmentSim } from '../lib/financialEngine';
+import { apiUrl } from '../lib/runtime';
 import { Card, PageHeading } from '../components/ui/Primitives';
 
 const EVENT_PRESETS = [
@@ -75,7 +76,7 @@ export function MarketEventsSimView({
     setLoading(true);
     setEventError('');
     try {
-      const res = await fetch('/api/events/explain', {
+      const res = await fetch(apiUrl('/api/events/explain'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic: clean }),
