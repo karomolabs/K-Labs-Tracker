@@ -31,7 +31,7 @@ jobs:
       - name: Build web app & add Android
         run: |
           npx vite build
-          npx cap init "K Labs Tracker" "com.karomolabs.tracker" --web-dir dist
+          echo '{"appId":"com.karomolabs.tracker","appName":"K Labs Tracker","webDir":"dist"}' > capacitor.config.json
           npx cap add android
           npx cap sync
 
