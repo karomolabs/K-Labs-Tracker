@@ -23,14 +23,17 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install dependencies & Capacitor
         run: |
-          npm install
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
 
       - name: Build web app & add Android
         run: |
-          npm run build
+          npx vite build
           npx cap init "K Labs Tracker" "com.karomolabs.tracker" --web-dir dist
           npx cap add android
           npx cap sync
